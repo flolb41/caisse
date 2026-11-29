@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from accounts.models import CustomUser
+from giftcards.models import GiftCard, GiftCardTransaction
 from inventory.models import StockMovement
 from members.models import Member, MemberContribution, MemberLedgerEntry, Visitor, VisitorVisit
 from products.models import Category, Product
@@ -18,6 +19,11 @@ VISITOR_DAILY_FEE = Decimal('1.00')
 ANNUAL_MEMBERSHIP_FEE = Decimal('10.00')
 MAX_CASH_AMOUNT = Decimal('99999999.99')
 MAX_PRODUCT_QUANTITY = Decimal('9999999.999')
+
+GIFT_CARD_MIN_AMOUNT = Decimal('5.00')
+GIFT_CARD_MAX_AMOUNT = Decimal('500.00')
+
+GIFT_CART_KEY_PREFIX = 'gift_card_'
 
 
 def _cart(request):
@@ -122,6 +128,24 @@ def pos_home(request):
             messages.success(request, f'{product.name} ajouté au panier.')
             return redirect('pos_home')
 
+        if action == 'add_gift_card':
+            amount = _parse_decimal(request.POST.get('amount', '0'))
+            if amount is None or amount < GIFT_CARD_MIN_AMOUNT or amount > GIFT_CARD_MAX_AMOUNT:
+                messages.error(
+                    request,
+                    f'Le montant doit être compris entre {GIFT_CARD_MIN_AMOUNT:.2f} € et {GIFT_CARD_MAX_AMOUNT:.2f} €.'
+                )
+                return redirect('pos_home')
+            amount_str = f'{amount:.2f}'
+            key = f'{GIFT_CART_KEY_PREFIX}{amount_str}'
+            current_qty = _parse_product_quantity(cart.get(key, '0'), allow_zero=True)
+            if current_qty is None:
+                current_qty = Decimal('0')
+            cart[key] = str(current_qty + 1)
+            request.session['pos_cart'] = cart
+            messages.success(request, f'Carte cadeau {amount:.2f} € ajoutée au panier.')
+            return redirect('pos_home')
+
         if action == 'change_quantity':
             product = get_object_or_404(Product, id=product_id)
             qty = _parse_product_quantity(request.POST.get('quantity', ''), allow_zero=True)
@@ -162,6 +186,7 @@ def pos_home(request):
             visitor_first_name = (request.POST.get('visitor_first_name') or '').strip()
             visitor_last_name = (request.POST.get('visitor_last_name') or '').strip()
             amount_received = _parse_decimal(request.POST.get('amount_received', '0'))
+            gift_card_code = (request.POST.get('gift_card_code') or '').strip().upper()
 
             if payment_method not in dict(Sale.PAYMENT_CHOICES):
                 messages.error(request, 'Sélectionnez un moyen de paiement valide.')
@@ -188,6 +213,10 @@ def pos_home(request):
                 messages.error(request, 'Sélectionnez un type de client valide.')
                 return redirect('pos_home')
 
+            if payment_method == Sale.PAYMENT_GIFT_CARD and not gift_card_code:
+                messages.error(request, 'Saisissez le code de la carte cadeau.')
+                return redirect('pos_home')
+
             today = timezone.localdate()
             contribution_due = bool(
                 member and not member.contribution_valid_until(on_date=today)
@@ -201,8 +230,19 @@ def pos_home(request):
 
             product_total = Decimal('0.00')
             sale_lines = []
-            for product_id, qty in cart.items():
-                product = get_object_or_404(Product, id=product_id)
+            gift_card_sale_lines = []
+            for cart_key, qty in cart.items():
+                if cart_key.startswith(GIFT_CART_KEY_PREFIX):
+                    amount_str = cart_key[len(GIFT_CART_KEY_PREFIX):]
+                    amount = Decimal(amount_str)
+                    qty = _parse_product_quantity(qty)
+                    if qty is None or qty <= 0:
+                        continue
+                    line_total = (amount * qty).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+                    gift_card_sale_lines.append((amount, qty, line_total))
+                    product_total += line_total
+                    continue
+                product = get_object_or_404(Product, id=cart_key)
                 if not product.active:
                     messages.error(request, f'Le produit {product.name} est inactif.')
                     return redirect('pos_home')
@@ -220,7 +260,7 @@ def pos_home(request):
                 product_total += line_total
                 sale_lines.append((product, qty, line_total))
 
-            if not sale_lines:
+            if not sale_lines and not gift_card_sale_lines:
                 messages.error(request, 'Aucun article valide dans le panier.')
                 return redirect('pos_home')
 
@@ -259,7 +299,36 @@ def pos_home(request):
                         raise ValueError(
                             'La cotisation annuelle doit être réglée avant un paiement en ardoise.'
                         )
-                    if payment_method == Sale.PAYMENT_CASH:
+
+                    gift_card = None
+                    gift_card_redeemed_amount = Decimal('0.00')
+                    if payment_method == Sale.PAYMENT_GIFT_CARD:
+                        gift_card_code = (request.POST.get('gift_card_code') or '').strip().upper()
+                        gift_card_amount_to_use = _parse_decimal(request.POST.get('gift_card_amount', '0'))
+                        if not gift_card_code:
+                            raise ValueError('Saisissez le code de la carte cadeau.')
+                        try:
+                            gift_card = GiftCard.objects.select_for_update().get(code=gift_card_code)
+                        except GiftCard.DoesNotExist:
+                            raise ValueError('Carte cadeau introuvable.')
+                        if gift_card.status != GiftCard.STATUS_ACTIVE:
+                            raise ValueError('Cette carte cadeau n\'est plus utilisable.')
+                        if gift_card.expires_at and timezone.now() > gift_card.expires_at:
+                            gift_card.status = GiftCard.STATUS_EXPIRED
+                            gift_card.save(update_fields=['status'])
+                            raise ValueError('Cette carte cadeau a expiré.')
+                        max_use = min(gift_card.current_balance, total)
+                        if gift_card_amount_to_use <= 0:
+                            gift_card_amount_to_use = max_use
+                        if gift_card_amount_to_use > max_use:
+                            raise ValueError(f'Montant carte cadeau invalide : maximum {max_use:.2f} € disponibles.')
+
+                    if payment_method == Sale.PAYMENT_GIFT_CARD:
+                        if gift_card.current_balance < gift_card_amount_to_use:
+                            raise ValueError(f'Solde insuffisant : {gift_card.current_balance:.2f} € disponibles.')
+                        gift_card_redeemed_amount = gift_card_amount_to_use
+                        amount_received = gift_card_amount_to_use
+                    elif payment_method == Sale.PAYMENT_CASH:
                         if amount_received < total:
                             raise ValueError(
                                 f'Montant insuffisant : {total:.2f} € sont nécessaires '
@@ -268,11 +337,20 @@ def pos_home(request):
                     elif payment_method == Sale.PAYMENT_DEBT:
                         if member.current_balance + product_total > member.credit_limit:
                             raise ValueError(
-                                f'La limite d’ardoise de {member.first_name} '
+                                f'La limite d\'ardoise de {member.first_name} '
                                 f'{member.last_name} est dépassée.'
                             )
                         amount_received = total
                     else:
+                        amount_received = total
+
+                    # When paying partially with gift card, remaining balance is cash
+                    if payment_method == Sale.PAYMENT_GIFT_CARD and gift_card_redeemed_amount < total:
+                        if amount_received < (total - gift_card_redeemed_amount):
+                            raise ValueError(
+                                f'Montant insuffisant : {(total - gift_card_redeemed_amount):.2f} € '
+                                'restent à payer en espèces.'
+                            )
                         amount_received = total
 
                     change = max(Decimal('0.00'), amount_received - total)
@@ -311,6 +389,25 @@ def pos_home(request):
                             reference=sale.sale_number,
                         )
 
+                    # Create gift cards for sale and link them to sale items
+                    sold_gift_cards = []
+                    for amount, qty, line_total in gift_card_sale_lines:
+                        for _ in range(int(qty)):
+                            gc = GiftCard.objects.create(
+                                initial_amount=amount,
+                                current_balance=amount,
+                                sold_by=request.user,
+                                sale=sale,
+                            )
+                            sold_gift_cards.append(gc)
+                            SaleItem.objects.create(
+                                sale=sale,
+                                gift_card=gc,
+                                quantity=Decimal('1'),
+                                unit_price=amount,
+                                line_total=amount,
+                            )
+
                     if membership_fee:
                         MemberContribution.objects.create(
                             member=member,
@@ -331,6 +428,29 @@ def pos_home(request):
                             amount=total,
                             entry_type=MemberLedgerEntry.TYPE_DEBIT,
                             description=f'Consommation vente {sale.sale_number}',
+                            performed_by=request.user,
+                        )
+
+                    if payment_method == Sale.PAYMENT_GIFT_CARD and gift_card:
+                        gift_card.current_balance -= gift_card_redeemed_amount
+                        if gift_card.current_balance == 0:
+                            gift_card.status = GiftCard.STATUS_REDEEMED
+                        gift_card.save(update_fields=['current_balance', 'status'])
+                        GiftCardTransaction.objects.create(
+                            gift_card=gift_card,
+                            amount=gift_card_redeemed_amount,
+                            transaction_type=GiftCardTransaction.TYPE_REDEMPTION,
+                            sale=sale,
+                            performed_by=request.user,
+                        )
+
+                    # Record gift card sales as transactions
+                    for gc in sold_gift_cards:
+                        GiftCardTransaction.objects.create(
+                            gift_card=gc,
+                            amount=gc.initial_amount,
+                            transaction_type=GiftCardTransaction.TYPE_SALE,
+                            sale=sale,
                             performed_by=request.user,
                         )
 
@@ -382,8 +502,24 @@ def pos_home(request):
 
     cart_items = []
     total = Decimal('0.00')
-    for product_id, qty in cart.items():
-        product = Product.objects.filter(id=product_id).first()
+    for cart_key, qty in cart.items():
+        if cart_key.startswith(GIFT_CART_KEY_PREFIX):
+            amount_str = cart_key[len(GIFT_CART_KEY_PREFIX):]
+            amount = Decimal(amount_str)
+            qty_decimal = _parse_product_quantity(qty, allow_zero=True)
+            if qty_decimal is None or qty_decimal <= 0:
+                continue
+            line_total = amount * qty_decimal
+            total += line_total
+            cart_items.append({
+                'gift_card': True,
+                'cart_key': cart_key,
+                'amount': amount,
+                'quantity': qty_decimal,
+                'line_total': line_total,
+            })
+            continue
+        product = Product.objects.filter(id=cart_key).first()
         if product is None:
             continue
         qty_decimal = _parse_decimal(qty)
@@ -402,6 +538,8 @@ def pos_home(request):
         'member_options': member_options,
         'annual_membership_fee': ANNUAL_MEMBERSHIP_FEE,
         'visitor_estimate': total + VISITOR_DAILY_FEE,
+        'gift_card_min_amount': GIFT_CARD_MIN_AMOUNT,
+        'gift_card_max_amount': GIFT_CARD_MAX_AMOUNT,
         'sessions': CashSession.objects.select_related('opened_by').order_by('-opened_at')[:8],
     }
     return render(request, 'register/pos_home.html', context)

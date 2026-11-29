@@ -65,6 +65,28 @@
           <p>Aucun produit disponible.</p>
         {% endfor %}
       </div>
+
+      <div class="gift-card-sell">
+        <h3>Vendre une carte cadeau</h3>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="add_gift_card" />
+          <label>
+            Montant
+            <input
+              type="number"
+              step="0.01"
+              min="{{ gift_card_min_amount|floatformat:'2' }}"
+              max="{{ gift_card_max_amount|floatformat:'2' }}"
+              name="amount"
+              value="25.00"
+              required
+            />
+          </label>
+          <button type="submit" class="primary-btn">Ajouter au panier</button>
+        </form>
+        <p class="form-hint">Montant entre {{ gift_card_min_amount|floatformat:2 }} € et {{ gift_card_max_amount|floatformat:2 }} €.</p>
+      </div>
     </div>
 
     <aside class="panel cart-panel">
@@ -75,25 +97,42 @@
           {% for item in cart_items %}
             <div class="cart-item">
               <div class="cart-item-header">
-                <strong>{{ item.product.name }}</strong>
-                <span>{{ item.line_total|floatformat:2 }} €</span>
+                {% if item.gift_card %}
+                  <strong>Carte cadeau {{ item.amount|floatformat:2 }} €</strong>
+                  <span>{{ item.line_total|floatformat:2 }} €</span>
+                {% else %}
+                  <strong>{{ item.product.name }}</strong>
+                  <span>{{ item.line_total|floatformat:2 }} €</span>
+                {% endif %}
               </div>
-              <form method="post">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="change_quantity" />
-                <input type="hidden" name="product_id" value="{{ item.product.id }}" />
-                <input type="number" name="quantity" min="0" max="9999999.999" step="0.001" value="{{ item.quantity }}" />
-                <button type="submit" class="primary-btn">OK</button>
-              </form>
-              <div class="qty-actions">
-                <small>{{ item.product.selling_price|floatformat:2 }} €/u</small>
+              {% if item.gift_card %}
+                <div class="gift-card-cart-item">
+                  <small>Carte cadeau {{ item.amount|floatformat:2 }} € x {{ item.quantity }}</small>
+                </div>
                 <form method="post" style="display: inline;">
                   {% csrf_token %}
                   <input type="hidden" name="action" value="remove_item" />
-                  <input type="hidden" name="product_id" value="{{ item.product.id }}" />
+                  <input type="hidden" name="product_id" value="{{ item.cart_key }}" />
                   <button type="submit">Retirer</button>
                 </form>
-              </div>
+              {% else %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="change_quantity" />
+                  <input type="hidden" name="product_id" value="{{ item.product.id }}" />
+                  <input type="number" name="quantity" min="0" max="9999999.999" step="0.001" value="{{ item.quantity }}" />
+                  <button type="submit" class="primary-btn">OK</button>
+                </form>
+                <div class="qty-actions">
+                  <small>{{ item.product.selling_price|floatformat:2 }} €/u</small>
+                  <form method="post" style="display: inline;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="remove_item" />
+                    <input type="hidden" name="product_id" value="{{ item.product.id }}" />
+                    <button type="submit">Retirer</button>
+                  </form>
+                </div>
+              {% endif %}
             </div>
           {% endfor %}
         </div>
@@ -123,6 +162,7 @@
                 <option value="cash">Espèces</option>
                 <option value="card">Carte bancaire</option>
                 <option value="debt">Ardoise</option>
+                <option value="gift_card">Carte cadeau</option>
               </select>
             </label>
 
@@ -153,10 +193,26 @@
               <p class="form-hint">Non-adhérent : 1 € par personne et par jour, facturé une seule fois même en cas d’achats multiples.</p>
             </div>
 
+            <div id="gift-card-fields" hidden>
+              <label>
+                Code carte cadeau
+                <input type="text" name="gift_card_code" id="gift-card-code" placeholder="XXXX-XXXX-XXXX-XXXX" style="text-transform: uppercase;" />
+              </label>
+              <p class="form-hint">Saisissez le code à 16 caractères de la carte cadeau.</p>
+            </div>
+
             <label>
               Montant reçu
               <input type="number" step="0.01" min="0" name="amount_received" id="amount-received" value="{{ visitor_estimate|floatformat:'-2' }}" />
             </label>
+
+            <div id="gift-card-amount-fields" hidden>
+              <label>
+                Montant à utiliser sur la carte cadeau
+                <input type="number" step="0.01" min="0" name="gift_card_amount" id="gift-card-amount" value="{{ visitor_estimate|floatformat:'-2' }}" />
+              </label>
+              <p class="form-hint">Montant à débiter de la carte cadeau. Le solde restant sera à payer en espèces.</p>
+            </div>
 
             <button type="submit" class="primary-btn">Valider la vente</button>
           </form>
@@ -194,28 +250,38 @@
         const customerType = document.getElementById('customer-type');
         const memberFields = document.getElementById('member-fields');
         const visitorFields = document.getElementById('visitor-fields');
+        const giftCardFields = document.getElementById('gift-card-fields');
+        const giftCardAmountFields = document.getElementById('gift-card-amount-fields');
         const memberSelect = document.getElementById('member-id');
         const visitorFirstName = document.getElementById('visitor-first-name');
         const visitorLastName = document.getElementById('visitor-last-name');
+        const giftCardCode = document.getElementById('gift-card-code');
+        const giftCardAmount = document.getElementById('gift-card-amount');
         const amountReceived = document.getElementById('amount-received');
         const paymentMethod = document.getElementById('payment-method');
         const productTotal = Number('{{ cart_total|floatformat:"2" }}'.replace(',', '.'));
 
         const updateCheckoutFields = () => {
           const isMember = customerType.value === 'member';
+          const isGiftCard = paymentMethod.value === 'gift_card';
           memberFields.hidden = !isMember;
-          visitorFields.hidden = isMember;
+          visitorFields.hidden = isMember || isGiftCard;
+          giftCardFields.hidden = !isGiftCard;
+          giftCardAmountFields.hidden = !isGiftCard;
           memberSelect.disabled = !isMember;
           memberSelect.required = isMember;
-          visitorFirstName.required = !isMember;
-          visitorLastName.required = !isMember;
+          visitorFirstName.required = !isMember && !isGiftCard;
+          visitorLastName.required = !isMember && !isGiftCard;
+          giftCardCode.required = isGiftCard;
+          giftCardAmount.required = isGiftCard;
 
           const selectedMember = memberSelect.options[memberSelect.selectedIndex];
           const contributionDue = isMember && selectedMember
             ? Number(selectedMember.dataset.contributionDue || 0)
             : 0;
-          const visitorFee = isMember ? 0 : 1;
+          const visitorFee = (isMember || isGiftCard) ? 0 : 1;
           amountReceived.value = (productTotal + contributionDue + visitorFee).toFixed(2);
+          giftCardAmount.value = (productTotal + contributionDue + visitorFee).toFixed(2);
           paymentMethod.querySelector('option[value="debt"]').disabled = !isMember || contributionDue > 0;
           if (paymentMethod.value === 'debt' && (!isMember || contributionDue > 0)) {
             paymentMethod.value = 'cash';
@@ -224,6 +290,7 @@
 
         customerType.addEventListener('change', updateCheckoutFields);
         memberSelect.addEventListener('change', updateCheckoutFields);
+        paymentMethod.addEventListener('change', updateCheckoutFields);
         updateCheckoutFields();
       })();
     </script>

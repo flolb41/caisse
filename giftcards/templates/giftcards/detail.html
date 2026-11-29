@@ -1,0 +1,77 @@
+{% extends 'base.html' %}
+
+{% block title %}Carte cadeau {{ gift_card.code }}{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Carte cadeau</p>
+      <h1>{{ gift_card.code }}</h1>
+    </div>
+  </section>
+
+  <div class="panel" style="max-width: 600px;">
+    <table class="data-table">
+      <tr>
+        <th>Code</th>
+        <td>{{ gift_card.code }}</td>
+      </tr>
+      <tr>
+        <th>Montant initial</th>
+        <td>{{ gift_card.initial_amount|floatformat:2 }} €</td>
+      </tr>
+      <tr>
+        <th>Solde actuel</th>
+        <td><strong>{{ gift_card.current_balance|floatformat:2 }} €</strong></td>
+      </tr>
+      <tr>
+        <th>Statut</th>
+        <td>{{ gift_card.get_status_display }}</td>
+      </tr>
+      <tr>
+        <th>Créée le</th>
+        <td>{{ gift_card.created_at|date:"d/m/Y H:i" }}</td>
+      </tr>
+      <tr>
+        <th>Vendue le</th>
+        <td>{{ gift_card.sold_at|date:"d/m/Y H:i"|default:"-" }}</td>
+      </tr>
+      <tr>
+        <th>Vendue par</th>
+        <td>{{ gift_card.sold_by.get_full_name|default:gift_card.sold_by.username|default:"-" }}</td>
+      </tr>
+      <tr>
+        <th>Expire le</th>
+        <td>{{ gift_card.expires_at|date:"d/m/Y"|default:"-" }}</td>
+      </tr>
+    </table>
+  </div>
+
+  <h2>Historique des transactions</h2>
+  {% if transactions %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Type</th>
+          <th>Montant</th>
+          <th>Vente</th>
+          <th>Effectué par</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for tx in transactions %}
+          <tr>
+            <td>{{ tx.created_at|date:"d/m/Y H:i" }}</td>
+            <td>{{ tx.get_transaction_type_display }}</td>
+            <td>{{ tx.amount|floatformat:2 }} €</td>
+            <td>{{ tx.sale.sale_number|default:"-" }}</td>
+            <td>{{ tx.performed_by.get_full_name|default:tx.performed_by.username|default:"-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>Aucune transaction.</p>
+  {% endif %}
+{% endblock %}

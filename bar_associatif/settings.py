@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     'suppliers',
     'accounting',
     'reporting',
+    'giftcards',
 ]
 
 MIDDLEWARE = [

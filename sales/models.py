@@ -13,11 +13,13 @@ class Sale(models.Model):
     PAYMENT_CASH = 'cash'
     PAYMENT_CARD = 'card'
     PAYMENT_DEBT = 'debt'
+    PAYMENT_GIFT_CARD = 'gift_card'
 
     PAYMENT_CHOICES = [
         (PAYMENT_CASH, 'Espèces'),
         (PAYMENT_CARD, 'Carte bancaire'),
         (PAYMENT_DEBT, 'Ardoise'),
+        (PAYMENT_GIFT_CARD, 'Carte cadeau'),
     ]
 
     STATUS_VALIDATED = 'validated'
@@ -71,17 +73,18 @@ class Sale(models.Model):
 
             items = list(sale.items.order_by('product_id'))
             for item in items:
-                product = Product.objects.select_for_update().get(pk=item.product_id)
-                product.stock_quantity += item.quantity
-                product.save(update_fields=['stock_quantity'])
-                StockMovement.objects.create(
-                    product=product,
-                    quantity=item.quantity,
-                    movement_type=StockMovement.MOVEMENT_RETURN,
-                    user=user,
-                    notes=f'Annulation vente {sale.sale_number}',
-                    reference=sale.sale_number,
-                )
+                if item.product_id:
+                    product = Product.objects.select_for_update().get(pk=item.product_id)
+                    product.stock_quantity += item.quantity
+                    product.save(update_fields=['stock_quantity'])
+                    StockMovement.objects.create(
+                        product=product,
+                        quantity=item.quantity,
+                        movement_type=StockMovement.MOVEMENT_RETURN,
+                        user=user,
+                        notes=f'Annulation vente {sale.sale_number}',
+                        reference=sale.sale_number,
+                    )
 
             if sale.payment_method == self.PAYMENT_DEBT and member:
                 member.current_balance -= sale.total
@@ -108,6 +111,41 @@ class Sale(models.Model):
             sale.cancel_reason = reason
             sale.save(update_fields=['status', 'cancelled_by', 'cancel_reason'])
 
+            from giftcards.models import GiftCard, GiftCardTransaction
+
+            # Restore gift card balances for items sold and payments redeemed
+            for item in sale.items.select_related('gift_card').all():
+                if item.gift_card_id:
+                    gift_card = item.gift_card
+                    gift_card.current_balance += item.line_total
+                    if gift_card.status == GiftCard.STATUS_REDEEMED:
+                        gift_card.status = GiftCard.STATUS_ACTIVE
+                    gift_card.save(update_fields=['current_balance', 'status'])
+                    GiftCardTransaction.objects.create(
+                        gift_card=gift_card,
+                        amount=item.line_total,
+                        transaction_type=GiftCardTransaction.TYPE_REFUND,
+                        sale=sale,
+                        performed_by=user,
+                        notes=f'Annulation vente {sale.sale_number}',
+                    )
+
+            if sale.payment_method == Sale.PAYMENT_GIFT_CARD and sale.gift_card_transactions.exists():
+                for tx in sale.gift_card_transactions.filter(transaction_type=GiftCardTransaction.TYPE_REDEMPTION):
+                    gift_card = tx.gift_card
+                    gift_card.current_balance += tx.amount
+                    if gift_card.status == GiftCard.STATUS_REDEEMED:
+                        gift_card.status = GiftCard.STATUS_ACTIVE
+                    gift_card.save(update_fields=['current_balance', 'status'])
+                    GiftCardTransaction.objects.create(
+                        gift_card=gift_card,
+                        amount=tx.amount,
+                        transaction_type=GiftCardTransaction.TYPE_REFUND,
+                        sale=sale,
+                        performed_by=user,
+                        notes=f'Annulation vente {sale.sale_number}',
+                    )
+
             if sale.session_id:
                 sale.session.refresh_from_db()
                 sale.session.recalculate_expected_total()
@@ -124,10 +162,13 @@ class Sale(models.Model):
 
 class SaleItem(models.Model):
     sale = models.ForeignKey('Sale', on_delete=models.CASCADE, related_name='items')
-    product = models.ForeignKey('products.Product', on_delete=models.PROTECT, related_name='sale_items')
+    product = models.ForeignKey('products.Product', on_delete=models.PROTECT, related_name='sale_items', null=True, blank=True)
+    gift_card = models.ForeignKey('giftcards.GiftCard', on_delete=models.PROTECT, null=True, blank=True, related_name='sale_items')
     quantity = models.DecimalField(max_digits=10, decimal_places=3, default=1)
     unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     line_total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     def __str__(self):
+        if self.gift_card_id:
+            return f'Carte cadeau {self.gift_card.code} x {self.quantity}'
         return f'{self.product.name} x {self.quantity}'

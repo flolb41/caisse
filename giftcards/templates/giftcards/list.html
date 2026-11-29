@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block title %}Cartes cadeau{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Cartes cadeau</p>
+      <h1>Cartes cadeau</h1>
+    </div>
+  </section>
+
+  {% if gift_cards %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>Code</th>
+          <th>Montant initial</th>
+          <th>Solde actuel</th>
+          <th>Statut</th>
+          <th>Vendu le</th>
+          <th>Vendu par</th>
+          <th>Expire le</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for gc in gift_cards %}
+          <tr>
+            <td><a href="{% url 'giftcards:detail' gc.code %}">{{ gc.code }}</a></td>
+            <td>{{ gc.initial_amount|floatformat:2 }} €</td>
+            <td>{{ gc.current_balance|floatformat:2 }} €</td>
+            <td>{{ gc.get_status_display }}</td>
+            <td>{{ gc.sold_at|date:"d/m/Y H:i"|default:"-" }}</td>
+            <td>{{ gc.sold_by.get_full_name|default:gc.sold_by.username|default:"-" }}</td>
+            <td>{{ gc.expires_at|date:"d/m/Y"|default:"-" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p>Aucune carte cadeau enregistrée.</p>
+  {% endif %}
+{% endblock %}

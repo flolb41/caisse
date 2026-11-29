@@ -118,6 +118,20 @@ La bibliothèque FreeType fournie avec Pillow n’est pas alignée sur des pages
 
 Le SDK Android et Gradle ne sont pas inclus dans le dépôt. La compilation et le test sur la tablette cible restent indispensables avant utilisation réelle. Le projet source Android n’est pas une certification réglementaire, une intégration de terminal bancaire ou un dispositif d’impression spécialisé.
 
+## Cartes cadeau
+
+L'application permet de vendre et d'accepter des cartes cadeau.
+
+### Vente de cartes cadeau
+
+Depuis l'écran de caisse, saisissez un montant (entre 5 € et 500 €) dans le formulaire "Vendre une carte cadeau" et ajoutez-la au panier. Une carte cadeau avec un code unique (format XXXX-XXXX-XXXX-XXXX) est générée et liée à la vente. Elle peut être gérée depuis l'administration Django (`/admin/giftcards/giftcard/`).
+
+### Utilisation d'une carte cadeau
+
+Lors d'une vente, sélectionnez "Carte cadeau" comme moyen de paiement et saisissez le code de la carte. Vous pouvez utiliser une partie ou la totalité du solde disponible ; le solde restant peut être complété par un autre moyen de paiement (espèces, carte bancaire, ardoise pour les adhérents). Le solde de la carte est automatiquement mis à jour et chaque utilisation est tracée dans l'historique des transactions.
+
+En cas d'annulation d'une vente payée (partiellement ou totalement) par carte cadeau, le solde de la carte est recrédité et la carte redevient active si elle était entièrement consommée.
+
 ## Limites connues
 
 - Les pages fournisseurs et catégories permettent l’édition, mais pas la suppression afin de préserver les relations avec les achats et produits.
