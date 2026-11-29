@@ -1,6 +1,7 @@
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import ProtectedError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -88,4 +89,31 @@ def product_edit(request, product_id=None):
         request,
         'products/product_form.html',
         {'form': form, 'product': product},
+    )
+
+
+@role_required_for_write(MANAGEMENT_ROLES)
+def product_delete(request, product_id):
+    product = get_object_or_404(Product, id=product_id)
+    has_sales = product.sale_items.exists()
+    has_stock_movements = product.stock_movements.exists()
+    if request.method == 'POST':
+        try:
+            product_name = product.name
+            product.delete()
+            messages.success(request, f'Produit « {product_name} » supprimé.')
+        except ProtectedError:
+            messages.error(
+                request,
+                f'Impossible de supprimer « {product.name} » : des ventes ou des mouvements de stock y font référence.'
+            )
+        return redirect('product_list')
+    return render(
+        request,
+        'products/product_confirm_delete.html',
+        {
+            'product': product,
+            'has_sales': has_sales,
+            'has_stock_movements': has_stock_movements,
+        },
     )

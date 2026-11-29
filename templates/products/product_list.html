@@ -72,7 +72,7 @@
             <td>{{ product.selling_price }} €</td>
             <td>{{ product.stock_quantity }} {{ product.unit }}</td>
             <td>{% if product.active %}Actif{% else %}Inactif{% endif %}</td>
-            <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'product_edit' product.id %}">Modifier</a>{% endif %}</td>
+            <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'product_edit' product.id %}">Modifier</a> <a class="secondary-btn" href="{% url 'product_delete' product.id %}" onclick="return confirm('Supprimer ce produit ?')">Supprimer</a>{% endif %}</td>
           </tr>
         {% empty %}
           <tr><td colspan="8">Aucun produit.</td></tr>

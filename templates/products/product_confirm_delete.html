@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}Supprimer {{ product.name }}{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>Supprimer le produit</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'product_list' %}">Annuler</a>
+  </section>
+
+  <div class="panel" style="max-width: 520px;">
+    <h2>Confirmer la suppression</h2>
+    <p>Voulez-vous vraiment supprimer le produit <strong>{{ product.name }}</strong> ?</p>
+
+    {% if has_sales or has_stock_movements %}
+      <p class="message message-warning">
+        Ce produit ne peut pas être supprimé : il est référencé par {% if has_sales and has_stock_movements %}des ventes et des mouvements de stock{% elif has_sales %}des ventes{% else %}des mouvements de stock{% endif %}.
+      </p>
+    {% endif %}
+
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn" {% if has_sales or has_stock_movements %}disabled{% endif %}>Supprimer</button>
+        <a class="secondary-btn" href="{% url 'product_list' %}">Annuler</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}
