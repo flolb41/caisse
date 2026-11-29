@@ -74,7 +74,13 @@
             <tr>
               <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
               <td>{{ session.opened_by.get_full_name|default:session.opened_by.username }}</td>
-              <td>{{ session.closed_by.get_full_name|default:session.closed_by.username|default:'—' }}</td>
+              <td>
+                {% if session.closed_by %}
+                  {{ session.closed_by.get_full_name|default:session.closed_by.username }}
+                {% else %}
+                  —
+                {% endif %}
+              </td>
               <td>{{ session.opened_cash|floatformat:2 }} €</td>
               <td>{{ session.expected_total|floatformat:2 }} €</td>
               <td>{{ session.actual_total|floatformat:2 }} €</td>
