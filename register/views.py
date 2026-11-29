@@ -464,7 +464,7 @@ def pos_home(request):
 
             request.session['pos_cart'] = {}
             messages.success(request, f'Vente enregistrée {sale.sale_number}.')
-            return redirect('pos_home')
+            return redirect('sale_receipt', sale_id=sale.id)
 
         if action == 'close_session':
             current_session = CashSession.objects.filter(status=CashSession.STATUS_OPEN, opened_by=request.user).order_by('-opened_at').first()
@@ -543,3 +543,16 @@ def pos_home(request):
         'sessions': CashSession.objects.select_related('opened_by').order_by('-opened_at')[:8],
     }
     return render(request, 'register/pos_home.html', context)
+
+
+@login_required
+def sale_receipt(request, sale_id):
+    """Ticket de caisse imprimable pour une vente donnée."""
+    from sales.models import Sale, SaleItem
+
+    sale = get_object_or_404(Sale, id=sale_id)
+    items = list(sale.items.select_related('product', 'gift_card').all())
+    return render(request, 'register/sale_receipt.html', {
+        'sale': sale,
+        'items': items,
+    })

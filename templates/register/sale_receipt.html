@@ -1,0 +1,114 @@
+{% extends 'base.html' %}
+
+{% block title %}Ticket {{ sale.sale_number }}{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Ticket de caisse</p>
+      <h1>{{ sale.sale_number }}</h1>
+    </div>
+    <a class="secondary-btn" href="javascript:window.print()">Imprimer le ticket</a>
+  </section>
+
+  <div class="panel receipt" style="max-width: 320px; margin: 0 auto;">
+    <div class="receipt-header">
+      <div class="receipt-brand">Café Kifon</div>
+      <div class="receipt-meta">
+        <div><strong>Ticket :</strong> {{ sale.sale_number }}</div>
+        <div><strong>Date :</strong> {{ sale.sale_date|date:"d/m/Y H:i:s" }}</div>
+        <div><strong>Caisse :</strong> {{ sale.session.id|default:"—" }}</div>
+        <div><strong>Caissier :</strong> {{ sale.cashier.get_full_name|default:sale.cashier.username }}</div>
+      </div>
+    </div>
+
+    <table class="receipt-items">
+      <thead>
+        <tr>
+          <th>Libellé</th>
+          <th class="right">Qté</th>
+          <th class="right">P.U.</th>
+          <th class="right">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <td>
+              {% if item.gift_card_id %}
+                Carte cadeau {{ item.gift_card.code }}
+              {% else %}
+                {{ item.product.name }}
+                {% if item.product.size_or_content %} ({{ item.product.size_or_content }}){% endif %}
+              {% endif %}
+            </td>
+            <td class="right">{{ item.quantity }}</td>
+            <td class="right">{{ item.unit_price|floatformat:2 }} €</td>
+            <td class="right">{{ item.line_total|floatformat:2 }} €</td>
+          </tr>
+        {% endfor %}
+        {% if sale.entrance_fee > 0 %}
+          <tr>
+            <td>Droit de visite</td>
+            <td class="right">1</td>
+            <td class="right">{{ sale.entrance_fee|floatformat:2 }} €</td>
+            <td class="right">{{ sale.entrance_fee|floatformat:2 }} €</td>
+          </tr>
+        {% endif %}
+        {% if sale.membership_fee > 0 %}
+          <tr>
+            <td>Cotisation annuelle</td>
+            <td class="right">1</td>
+            <td class="right">{{ sale.membership_fee|floatformat:2 }} €</td>
+            <td class="right">{{ sale.membership_fee|floatformat:2 }} €</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+
+    <div class="receipt-totals">
+      <div class="receipt-total-line">
+        <span>Total</span>
+        <span class="right"><strong>{{ sale.total|floatformat:2 }} €</strong></span>
+      </div>
+      <div class="receipt-total-line">
+        <span>Moyen de paiement</span>
+        <span class="right">{{ sale.get_payment_method_display }}</span>
+      </div>
+      <div class="receipt-total-line">
+        <span>Montant reçu</span>
+        <span class="right">{{ sale.amount_received|floatformat:2 }} €</span>
+      </div>
+      <div class="receipt-total-line">
+        <span>Monnaie rendue</span>
+        <span class="right">{{ sale.change|floatformat:2 }} €</span>
+      </div>
+    </div>
+
+    <div class="receipt-footer">
+      <div>Merci de votre visite !</div>
+      <div>Association Bar Associatif — {{ sale.sale_date|date:"d/m/Y" }}</div>
+    </div>
+  </div>
+
+  <style>
+    .receipt { font-family: monospace; font-size: 14px; line-height: 1.4; }
+    .receipt-header { text-align: center; margin-bottom: 1rem; }
+    .receipt-brand { font-weight: bold; font-size: 1.25rem; letter-spacing: 2px; }
+    .receipt-meta { font-size: 0.85rem; margin-top: 0.5rem; }
+    .receipt-meta div { margin: 0.15rem 0; }
+    .receipt-items { width: 100%; border-collapse: collapse; margin-bottom: 1rem; }
+    .receipt-items th, .receipt-items td { padding: 0.25rem 0.5rem; border-bottom: 1px solid #ccc; text-align: left; }
+    .receipt-items th.right, .receipt-items td.right { text-align: right; }
+    .receipt-items thead { border-bottom: 2px solid #333; }
+    .receipt-totals { border-top: 2px solid #333; padding-top: 0.5rem; }
+    .receipt-total-line { display: flex; justify-content: space-between; margin: 0.25rem 0; font-size: 0.95rem; }
+    .receipt-total-line .right { text-align: right; }
+    .receipt-footer { text-align: center; font-size: 0.85rem; margin-top: 1rem; border-top: 1px solid #ccc; padding-top: 0.5rem; }
+    @media print {
+      body { background: white; }
+      .topbar { display: none; }
+      .receipt { box-shadow: none; border: none; }
+    }
+  </style>
+{% endblock %}

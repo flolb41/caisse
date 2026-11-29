@@ -52,6 +52,7 @@
         <div class="inline-actions">
           <button type="submit" class="primary-btn">Appliquer</button>
           <button type="submit" name="export" value="csv" class="secondary-btn">Exporter en CSV</button>
+          <a class="secondary-btn" href="{% url 'fec_export' %}?start={{ start_date|date:'Y-m-d' }}&end={{ end_date|date:'Y-m-d' }}">Exporter FEC</a>
         </div>
       </form>
     </div>

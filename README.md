@@ -132,6 +132,14 @@ Lors d'une vente, sélectionnez "Carte cadeau" comme moyen de paiement et saisis
 
 En cas d'annulation d'une vente payée (partiellement ou totalement) par carte cadeau, le solde de la carte est recrédité et la carte redevient active si elle était entièrement consommée.
 
+### Export comptable (FEC)
+
+Depuis la page Comptabilité, vous pouvez exporter le **FEC** (Fichier des Écritures Comptables) au format attendu par l'administration fiscale (DGFiP) pour une période donnée. Il reprend les ventes de caisse, les achats fournisseurs et les écritures manuelles.
+
+### Ticket de caisse
+
+Après chaque vente, un ticket de caisse imprimable s'affiche automatiquement avec le détail des articles, le total, le moyen de paiement et la monnaie rendue. Il est accessible depuis l'URL du ticket ou réimprimable à la demande.
+
 ## Limites connues
 
 - Les pages fournisseurs et catégories permettent l’édition, mais pas la suppression afin de préserver les relations avec les achats et produits.
