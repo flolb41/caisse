@@ -43,7 +43,7 @@
                 <td>{{ category.name }}</td>
                 <td>{{ category.slug }}</td>
                 <td>{{ category.product_count }}</td>
-                <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'category_edit' category.id %}">Modifier</a>{% endif %}</td>
+                <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'category_edit' category.id %}">Modifier</a> {% if category.product_count == 0 %}<a class="secondary-btn" href="{% url 'category_delete' category.id %}" onclick="return confirm('Supprimer cette catégorie ?')">Supprimer</a>{% else %}<span class="secondary-btn" title="Des produits utilisent cette catégorie" style="opacity:0.6;">Supprimer (verrouillé)</span>{% endif %}{% endif %}</td>
               </tr>
             {% empty %}
               <tr><td colspan="4">Aucune catégorie enregistrée.</td></tr>

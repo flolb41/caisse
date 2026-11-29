@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Supprimer {{ category.name }}{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>Supprimer la catégorie</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'category_list' %}">Annuler</a>
+  </section>
+
+  <div class="panel" style="max-width: 520px;">
+    <h2>Confirmer la suppression</h2>
+    <p>Voulez-vous vraiment supprimer la catégorie <strong>{{ category.name }}</strong> ?</p>
+    {% if category.product_count > 0 %}
+      <p class="message message-warning">
+        Cette catégorie contient {{ category.product_count }} produit(s). Elle ne pourra pas être supprimée tant que des produits lui sont associés.
+      </p>
+    {% endif %}
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn" {% if category.product_count > 0 %}disabled{% endif %}>Supprimer</button>
+        <a class="secondary-btn" href="{% url 'category_list' %}">Annuler</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}
