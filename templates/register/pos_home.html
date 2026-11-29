@@ -1,0 +1,231 @@
+{% extends 'base.html' %}
+
+{% block title %}Caisse{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Caisse</p>
+      <h1>Session de caisse</h1>
+    </div>
+    {% if current_session %}
+      <div class="panel">
+        <strong>Session ouverte</strong>
+        <div>{{ current_session.opened_by.get_full_name|default:current_session.opened_by.username }}</div>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if not current_session %}
+    <div class="panel" style="margin-bottom: 1.5rem; max-width: 480px;">
+      <h2>Ouvrir la caisse</h2>
+      <form method="post" class="checkout-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="open_session" />
+        <label>
+          Fond initial
+          <input type="number" step="0.01" min="0" name="opening_cash" value="0.00" />
+        </label>
+        <button type="submit" class="primary-btn">Ouvrir la caisse</button>
+      </form>
+    </div>
+  {% endif %}
+
+  <div class="pos-layout">
+    <div class="panel product-panel">
+      <h2>Produits</h2>
+      <div class="category-list">
+        {% for category in categories %}
+          <span class="category-pill">{{ category.name }}</span>
+        {% empty %}
+          <span class="category-pill">Aucune catégorie</span>
+        {% endfor %}
+      </div>
+
+      <div class="product-grid">
+        {% for product in products %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_item" />
+            <input type="hidden" name="product_id" value="{{ product.id }}" />
+            <input type="hidden" name="quantity" value="1" />
+            <button type="submit" class="product-button">
+              {% if product.photo %}
+                <img class="product-photo" src="{{ product.photo.url }}" alt="" />
+              {% endif %}
+              <span class="product-name">{{ product.name }}</span>
+              {% if product.size_or_content %}
+                <span class="product-size">{{ product.size_or_content }}</span>
+              {% endif %}
+              <span class="product-price">{{ product.selling_price|floatformat:2 }} €</span>
+              <small>Stock : {{ product.stock_quantity }} {{ product.get_unit_display }}</small>
+            </button>
+          </form>
+        {% empty %}
+          <p>Aucun produit disponible.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <aside class="panel cart-panel">
+      <h2>Panier</h2>
+
+      {% if cart_items %}
+        <div class="cart-items">
+          {% for item in cart_items %}
+            <div class="cart-item">
+              <div class="cart-item-header">
+                <strong>{{ item.product.name }}</strong>
+                <span>{{ item.line_total|floatformat:2 }} €</span>
+              </div>
+              <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="change_quantity" />
+                <input type="hidden" name="product_id" value="{{ item.product.id }}" />
+                <input type="number" name="quantity" min="0" max="9999999.999" step="0.001" value="{{ item.quantity }}" />
+                <button type="submit" class="primary-btn">OK</button>
+              </form>
+              <div class="qty-actions">
+                <small>{{ item.product.selling_price|floatformat:2 }} €/u</small>
+                <form method="post" style="display: inline;">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="remove_item" />
+                  <input type="hidden" name="product_id" value="{{ item.product.id }}" />
+                  <button type="submit">Retirer</button>
+                </form>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p>Le panier est vide.</p>
+      {% endif %}
+
+      <div class="cart-footer">
+        <div class="cart-total">Total : {{ cart_total|floatformat:2 }} €</div>
+
+        {% if current_session %}
+          <form method="post" class="checkout-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="checkout" />
+
+            <label>
+              Type de client
+              <select name="customer_type" id="customer-type">
+                <option value="visitor">Non-adhérent</option>
+                <option value="member">Adhérent</option>
+              </select>
+            </label>
+
+            <label>
+              Moyen de paiement
+              <select name="payment_method" id="payment-method">
+                <option value="cash">Espèces</option>
+                <option value="card">Carte bancaire</option>
+                <option value="debt">Ardoise</option>
+              </select>
+            </label>
+
+            <div id="member-fields" hidden>
+              <label>
+                Adhérent
+                <select name="member_id" id="member-id" disabled>
+                  <option value="">-- Sélectionner un adhérent --</option>
+                  {% for option in member_options %}
+                    <option
+                      value="{{ option.member.id }}"
+                      data-contribution-due="{% if option.contribution_due %}{{ annual_membership_fee }}{% else %}0{% endif %}"
+                    >
+                      {{ option.member.first_name }} {{ option.member.last_name }}
+                      {% if option.contribution_due %} — cotisation à régler{% else %} — cotisé jusqu’au {{ option.valid_until|date:"d/m/Y" }}{% endif %}
+                    </option>
+                  {% endfor %}
+                </select>
+              </label>
+              <p class="form-hint">Cotisation annuelle : {{ annual_membership_fee|floatformat:2 }} €. Elle est demandée une fois par année de validité.</p>
+            </div>
+
+            <div id="visitor-fields">
+              <div class="inline-fields">
+                <label>Prénom du visiteur<input type="text" name="visitor_first_name" id="visitor-first-name" /></label>
+                <label>Nom du visiteur<input type="text" name="visitor_last_name" id="visitor-last-name" /></label>
+              </div>
+              <p class="form-hint">Non-adhérent : 1 € par personne et par jour, facturé une seule fois même en cas d’achats multiples.</p>
+            </div>
+
+            <label>
+              Montant reçu
+              <input type="number" step="0.01" min="0" name="amount_received" id="amount-received" value="{{ visitor_estimate|floatformat:'-2' }}" />
+            </label>
+
+            <button type="submit" class="primary-btn">Valider la vente</button>
+          </form>
+
+          <form method="post" class="checkout-form" style="margin-top: 1.25rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="close_session" />
+            <label>
+              Encaisse réelle
+              <input type="number" step="0.01" min="0" name="actual_cash" value="{{ current_session.expected_total|floatformat:'-2' }}" />
+            </label>
+            <label>
+              Note de clôture
+              <textarea name="notes" rows="2" placeholder="Ex : caisse stable, ticket papier, etc."></textarea>
+            </label>
+            <button type="submit" class="secondary-btn">Clôturer la session</button>
+          </form>
+        {% else %}
+          <p>Ouvrez une caisse pour valider la vente.</p>
+        {% endif %}
+
+        {% if cart_items %}
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="clear_cart" />
+            <button type="submit">Vider le panier</button>
+          </form>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+  {% if current_session %}
+    <script>
+      (() => {
+        const customerType = document.getElementById('customer-type');
+        const memberFields = document.getElementById('member-fields');
+        const visitorFields = document.getElementById('visitor-fields');
+        const memberSelect = document.getElementById('member-id');
+        const visitorFirstName = document.getElementById('visitor-first-name');
+        const visitorLastName = document.getElementById('visitor-last-name');
+        const amountReceived = document.getElementById('amount-received');
+        const paymentMethod = document.getElementById('payment-method');
+        const productTotal = Number('{{ cart_total|floatformat:"2" }}'.replace(',', '.'));
+
+        const updateCheckoutFields = () => {
+          const isMember = customerType.value === 'member';
+          memberFields.hidden = !isMember;
+          visitorFields.hidden = isMember;
+          memberSelect.disabled = !isMember;
+          memberSelect.required = isMember;
+          visitorFirstName.required = !isMember;
+          visitorLastName.required = !isMember;
+
+          const selectedMember = memberSelect.options[memberSelect.selectedIndex];
+          const contributionDue = isMember && selectedMember
+            ? Number(selectedMember.dataset.contributionDue || 0)
+            : 0;
+          const visitorFee = isMember ? 0 : 1;
+          amountReceived.value = (productTotal + contributionDue + visitorFee).toFixed(2);
+          paymentMethod.querySelector('option[value="debt"]').disabled = !isMember || contributionDue > 0;
+          if (paymentMethod.value === 'debt' && (!isMember || contributionDue > 0)) {
+            paymentMethod.value = 'cash';
+          }
+        };
+
+        customerType.addEventListener('change', updateCheckoutFields);
+        memberSelect.addEventListener('change', updateCheckoutFields);
+        updateCheckoutFields();
+      })();
+    </script>
+  {% endif %}
+{% endblock %}

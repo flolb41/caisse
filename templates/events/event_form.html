@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+
+{% block title %}Modifier un événement{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Agenda</p>
+      <h1>Modifier {{ event.name }}</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'event_list' %}">Retour aux événements</a>
+  </section>
+
+  <section class="panel">
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="message message-error">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form %}
+        <label class="form-field">
+          {{ field.label }}
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </label>
+      {% endfor %}
+      <button type="submit" class="primary-btn">Enregistrer les modifications</button>
+    </form>
+  </section>
+{% endblock %}

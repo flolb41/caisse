@@ -1,0 +1,105 @@
+{% extends 'base.html' %}
+
+{% block title %}Événements{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Agenda</p>
+      <h1>Événements</h1>
+    </div>
+    {% if can_manage_events %}<a class="primary-btn" href="{% url 'event_add' %}#event-form">Ajouter un événement</a>{% endif %}
+  </section>
+
+  <section class="dashboard-grid">
+    {% if can_manage_events %}
+    <div class="panel">
+      <h2>Nouvel événement</h2>
+      <form method="post" class="stacked-form" id="event-form">
+        {% csrf_token %}
+        {% if form.non_field_errors %}<div class="message message-error">{{ form.non_field_errors }}</div>{% endif %}
+        {% for field in form %}
+          <label class="form-field">
+            {{ field.label }}
+            {{ field }}
+            {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </label>
+        {% endfor %}
+        <button type="submit" class="primary-btn">Créer l’événement</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="panel wide">
+      <h2>Agenda des événements</h2>
+      <form method="get" class="inline-fields">
+        <label>
+          Recherche
+          <input type="search" name="q" value="{{ query }}" placeholder="Événement, description ou responsable" />
+        </label>
+        <label>
+          Statut
+          <select name="active">
+            <option value="">Tous</option>
+            <option value="active" {% if active_filter == 'active' %}selected{% endif %}>Actifs</option>
+            <option value="inactive" {% if active_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
+          </select>
+        </label>
+        <div class="inline-actions">
+          <button type="submit" class="primary-btn">Filtrer</button>
+          <a class="secondary-btn" href="{% url 'event_list' %}">Effacer</a>
+        </div>
+      </form>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Événement</th>
+              <th>Début</th>
+              <th>Fin</th>
+              <th>Responsable</th>
+              <th>Prix</th>
+              <th>Statut</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in events %}
+              <tr>
+                <td>
+                  <strong>{{ event.name }}</strong>
+                  {% if event.description %}<small class="form-hint">{{ event.description }}</small>{% endif %}
+                </td>
+                <td>{{ event.start_date|date:'d/m/Y H:i' }}</td>
+                <td>{{ event.end_date|date:'d/m/Y H:i' }}</td>
+                <td>{{ event.responsible|default:'—' }}</td>
+                <td>{{ event.ticket_price|floatformat:2 }} €</td>
+                <td>
+                  {% if not event.active %}Inactif
+                  {% elif event.end_date < now %}Terminé
+                  {% elif event.start_date <= now %}En cours
+                  {% else %}À venir
+                  {% endif %}
+                </td>
+                <td>{% if can_manage_events %}<a class="secondary-btn" href="{% url 'event_edit' event.id %}">Modifier</a>{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="7">Aucun événement enregistré.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.has_other_pages %}
+        <nav class="inline-actions pagination" aria-label="Pagination des événements">
+          {% if page_obj.has_previous %}
+            <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Précédent</a>
+          {% endif %}
+          <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Suivant</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

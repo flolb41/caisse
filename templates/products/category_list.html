@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Catégories de produits{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>Catégories</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'product_list' %}">Retour aux produits</a>
+  </section>
+
+  <section class="dashboard-grid">
+    {% if can_manage_catalog %}
+      <div class="panel">
+        <h2>Nouvelle catégorie</h2>
+        <p class="form-hint">L’identifiant URL est généré à partir du nom s’il est laissé vide.</p>
+        <form method="post" class="stacked-form">
+          {% csrf_token %}
+          {% for field in form %}
+            <label class="form-field">
+              {{ field.label }}
+              {{ field }}
+              {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+            </label>
+          {% endfor %}
+          <button type="submit" class="primary-btn">Créer la catégorie</button>
+        </form>
+      </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Catégories ({{ page_obj.paginator.count }})</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th>Nom</th><th>Identifiant URL</th><th>Produits</th><th></th></tr>
+          </thead>
+          <tbody>
+            {% for category in categories %}
+              <tr>
+                <td>{{ category.name }}</td>
+                <td>{{ category.slug }}</td>
+                <td>{{ category.product_count }}</td>
+                <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'category_edit' category.id %}">Modifier</a>{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4">Aucune catégorie enregistrée.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.has_other_pages %}
+        <nav class="inline-actions pagination" aria-label="Pagination des catégories">
+          {% if page_obj.has_previous %}
+            <a class="secondary-btn" href="?page={{ page_obj.previous_page_number }}">Précédent</a>
+          {% endif %}
+          <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+          {% if page_obj.has_next %}
+            <a class="secondary-btn" href="?page={{ page_obj.next_page_number }}">Suivant</a>
+          {% endif %}
+        </nav>
+      {% endif %}
+    </div>
+  </section>
+{% endblock %}

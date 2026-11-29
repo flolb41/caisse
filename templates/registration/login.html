@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+
+{% block title %}Connexion - Bar Associatif{% endblock %}
+
+{% block content %}
+  <div class="login-panel">
+    <h1>Connexion</h1>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button type="submit" class="primary-btn">Se connecter</button>
+    </form>
+  </div>
+{% endblock %}

@@ -1,0 +1,43 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Android build
+android/app/build/
+android/.gradle/
+android/local.properties
+android/*.iml
+android/gradle.properties
+
+# Backups
+backups/
+*.sqlite3
+*.sqlite3-*
+
+# Environment variables
+.env
+.env.local

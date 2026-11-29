@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+
+{% block title %}Ventes{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Transactions</p>
+      <h1>Ventes</h1>
+    </div>
+  </section>
+  <div class="panel">
+    <form method="get" class="inline-fields">
+      <label>
+        Recherche
+        <input type="search" name="q" value="{{ query }}" placeholder="N° de vente, client ou caissier" />
+      </label>
+      <label>
+        Statut
+        <select name="status">
+          <option value="">Tous</option>
+          {% for value, label in status_choices %}
+            <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Paiement
+        <select name="payment_method">
+          <option value="">Tous</option>
+          {% for value, label in payment_choices %}
+            <option value="{{ value }}" {% if payment_method == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn">Filtrer</button>
+        <a class="secondary-btn" href="{% url 'sale_list' %}">Effacer</a>
+      </div>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Vente</th>
+          <th>Caissier</th>
+          <th>Client</th>
+          <th>Paiement</th>
+          <th>Montant</th>
+          <th>Statut</th>
+          <th>Date</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sale in sales %}
+          <tr>
+            <td>{{ sale.sale_number }}</td>
+            <td>{{ sale.cashier.username }}</td>
+            <td>
+              {% if sale.member %}{{ sale.member.first_name }} {{ sale.member.last_name }}
+              {% elif sale.visitor_visit %}{{ sale.visitor_visit.visitor.first_name }} {{ sale.visitor_visit.visitor.last_name }}
+              {% else %}—{% endif %}
+            </td>
+            <td>{{ sale.get_payment_method_display }}</td>
+            <td>{{ sale.total|floatformat:2 }} €</td>
+            <td>{{ sale.get_status_display }}</td>
+            <td>{{ sale.sale_date|date:"d/m/Y H:i" }}</td>
+            <td>
+              <div class="inline-actions">
+                <a href="{% url 'sale_receipt' sale.id %}" class="secondary-btn" target="_blank" rel="noreferrer">Ticket</a>
+                {% if sale.status == 'validated' and can_cancel_sales %}
+                  <form method="post" action="{% url 'cancel_sale' sale.id %}">
+                    {% csrf_token %}
+                    <input type="text" name="cancel_reason" placeholder="Motif d’annulation" aria-label="Motif d’annulation" required />
+                    <button type="submit">Annuler</button>
+                  </form>
+                {% else %}
+                  <span>—</span>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8">Aucune vente.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if page_obj.has_other_pages %}
+      <nav class="inline-actions" aria-label="Pagination des ventes">
+        {% if page_obj.has_previous %}
+          <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Précédent</a>
+        {% endif %}
+        <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Suivant</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+
+{% block title %}Fournisseurs{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Achats</p>
+      <h1>Fournisseurs & achats</h1>
+    </div>
+  </section>
+
+  <section class="stats-grid">
+    <article class="stat-card">
+      <span>Fournisseurs</span>
+      <strong>{{ supplier_count }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Factures impayées</span>
+      <strong>{{ open_invoices_count }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Total à payer</span>
+      <strong>{{ open_invoices_total|floatformat:2 }} €</strong>
+    </article>
+  </section>
+
+  <div class="dashboard-grid">
+    <div class="panel">
+      <h2>Ajouter un fournisseur</h2>
+      <form method="post" class="stacked-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_supplier" />
+        <label>Nom<input type="text" name="name" required /></label>
+        <label>Téléphone<input type="text" name="phone" /></label>
+        <label>Email<input type="email" name="email" /></label>
+        <label>Adresse<textarea name="address" rows="2"></textarea></label>
+        <label>Notes<textarea name="notes" rows="2"></textarea></label>
+        <button type="submit" class="primary-btn">Créer</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h2>Nouvelle facture</h2>
+      <form method="post" enctype="multipart/form-data" class="stacked-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="create_invoice" />
+        <label>
+          Fournisseur
+          <select name="supplier_id" required>
+            {% for supplier in suppliers %}
+              <option value="{{ supplier.id }}">{{ supplier.name }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Numéro facture<input type="text" name="invoice_number" /></label>
+        <label>Date<input type="date" name="issue_date" /></label>
+        <label>Sous-total<input type="number" name="subtotal" step="0.01" value="0" /></label>
+        <label>TVA<input type="number" name="vat" step="0.01" value="0" /></label>
+        <label>Total<input type="number" name="total" step="0.01" value="0" /></label>
+        <label>Photo ou scan du justificatif<input type="file" name="receipt" accept="image/*" /></label>
+        <label>
+          Statut
+          <select name="status">
+            <option value="open">Ouverte</option>
+            <option value="late">En retard</option>
+          </select>
+        </label>
+        <button type="submit" class="primary-btn">Enregistrer</button>
+      </form>
+    </div>
+
+    <div class="panel wide">
+      <h2>Enregistrer un achat en magasin</h2>
+      <p class="form-hint">Créez d’abord le magasin comme fournisseur si nécessaire. Chaque article du ticket augmente le stock et le paiement espèces est déduit de la caisse.</p>
+      <form method="post" enctype="multipart/form-data" class="stacked-form" id="purchase-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="record_purchase" />
+        <div class="inline-fields">
+          <label>
+            Magasin / fournisseur
+            <select name="supplier_id" required>
+              <option value="">-- Sélectionner --</option>
+              {% for supplier in suppliers %}
+                <option value="{{ supplier.id }}">{{ supplier.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>Numéro de ticket<input type="text" name="invoice_number" placeholder="Facultatif si absent du ticket" /></label>
+        </div>
+        <div class="inline-fields">
+          <label>Date d’achat<input type="date" name="issue_date" value="{{ today|date:'Y-m-d' }}" required /></label>
+          <label>
+            Mode de paiement
+            <select name="payment_method" required>
+              <option value="card">Carte bancaire</option>
+              <option value="transfer">Virement</option>
+              <option value="cheque">Chèque</option>
+              <option value="cash" {% if not open_session %}disabled{% endif %}>Espèces</option>
+            </select>
+          </label>
+        </div>
+        {% if not open_session %}<p class="form-hint">Pour un achat payé en espèces, ouvrez d’abord une session de caisse.</p>{% endif %}
+        <label>Référence du paiement<input type="text" name="payment_reference" placeholder="Facultatif" /></label>
+        <label>Photo ou scan du ticket<input type="file" name="receipt" accept="image/*" /></label>
+        <div class="purchase-lines">
+          <div class="purchase-line purchase-line-heading">
+            <span>Produit à mettre en stock</span>
+            <span>Quantité</span>
+            <span>Coût unitaire (€)</span>
+            <span></span>
+          </div>
+          <div id="purchase-line-list">
+            <div class="purchase-line">
+              <select name="product_ids" aria-label="Produit acheté">
+                <option value="">-- Produit --</option>
+                {% for product in products %}
+                  <option value="{{ product.id }}">{{ product.name }}</option>
+                {% endfor %}
+              </select>
+              <input type="number" name="quantities" min="0.001" step="0.001" placeholder="Quantité" aria-label="Quantité achetée" />
+              <input type="number" name="unit_costs" min="0" step="0.01" placeholder="Prix unitaire" aria-label="Coût unitaire" />
+              <button type="button" class="secondary-btn remove-purchase-line" aria-label="Retirer la ligne">×</button>
+            </div>
+          </div>
+          <template id="purchase-line-template">
+            <div class="purchase-line">
+              <select name="product_ids" aria-label="Produit acheté">
+                <option value="">-- Produit --</option>
+                {% for product in products %}
+                  <option value="{{ product.id }}">{{ product.name }}</option>
+                {% endfor %}
+              </select>
+              <input type="number" name="quantities" min="0.001" step="0.001" placeholder="Quantité" aria-label="Quantité achetée" />
+              <input type="number" name="unit_costs" min="0" step="0.01" placeholder="Prix unitaire" aria-label="Coût unitaire" />
+              <button type="button" class="secondary-btn remove-purchase-line" aria-label="Retirer la ligne">×</button>
+            </div>
+          </template>
+        </div>
+        <div class="inline-actions">
+          <button type="button" class="secondary-btn" id="add-purchase-line">Ajouter un article</button>
+          <button type="submit" class="primary-btn">Enregistrer l’achat et le stock</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel wide">
+      <h2>Réception de marchandise</h2>
+      <p class="form-hint">Chaque réception est ajoutée au stock et enregistrée comme facture fournisseur. Sans numéro de facture, une référence interne est créée automatiquement.</p>
+      <form method="post" enctype="multipart/form-data" class="stacked-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="receive_delivery" />
+        <div class="inline-fields">
+          <label>
+            Fournisseur
+            <select name="supplier_id" required>
+              {% for supplier in suppliers %}
+                <option value="{{ supplier.id }}">{{ supplier.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Produit
+            <select name="product_id" required>
+              {% for product in products %}
+                <option value="{{ product.id }}">{{ product.name }}</option>
+              {% endfor %}
+            </select>
+          </label>
+        </div>
+        <div class="inline-fields">
+          <label>Quantité<input type="number" name="quantity" min="0.001" step="0.001" value="1" required /></label>
+          <label>Coût unitaire<input type="number" name="unit_cost" min="0" step="0.01" value="0" /></label>
+        </div>
+        <label>Numéro de facture<input type="text" name="invoice_number" /></label>
+        <label>Date de facture<input type="date" name="issue_date" value="{{ today|date:'Y-m-d' }}" /></label>
+        <label>Photo ou scan du justificatif<input type="file" name="receipt" accept="image/*" /></label>
+        <button type="submit" class="primary-btn">Valider la livraison</button>
+      </form>
+    </div>
+  </div>
+
+  <section class="panel">
+    <h2>Fournisseurs</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Téléphone</th>
+          <th>Email</th>
+          <th>Adresse</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for supplier in suppliers %}
+          <tr>
+            <td>{{ supplier.name }}</td>
+            <td>{{ supplier.phone|default:'-' }}</td>
+            <td>{{ supplier.email|default:'-' }}</td>
+            <td>{{ supplier.address|default:'-' }}</td>
+            <td><a class="secondary-btn" href="{% url 'supplier_edit' supplier.id %}">Modifier</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">Aucun fournisseur.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Factures</h2>
+    <form method="get" class="inline-fields">
+      <label>
+        Recherche
+        <input type="search" name="invoice_search" value="{{ invoice_search }}" placeholder="Numéro ou fournisseur" />
+      </label>
+      <label>
+        Statut
+        <select name="invoice_status">
+          <option value="">Tous les statuts</option>
+          {% for value, label in invoice_status_choices %}
+            <option value="{{ value }}" {% if invoice_status == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Du
+        <input type="date" name="invoice_start" value="{{ invoice_start }}" />
+      </label>
+      <label>
+        Au
+        <input type="date" name="invoice_end" value="{{ invoice_end }}" />
+      </label>
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn">Filtrer</button>
+        <button type="submit" name="export" value="csv" class="secondary-btn">Exporter en CSV</button>
+        <a class="secondary-btn" href="{% url 'supplier_list' %}">Effacer</a>
+      </div>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Numéro</th>
+          <th>Fournisseur</th>
+          <th>Date</th>
+          <th>Montant</th>
+          <th>Articles</th>
+          <th>Justificatif</th>
+          <th>Statut</th>
+          <th>Règlement</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for invoice in invoices %}
+          <tr>
+            <td>{{ invoice.invoice_number }}</td>
+            <td>{{ invoice.supplier.name }}</td>
+            <td>{{ invoice.issue_date|date:'d/m/Y' }}</td>
+            <td>{{ invoice.total }} €</td>
+            <td>
+              {% for item in invoice.items.all %}
+                {{ item.product.name }} × {{ item.quantity }}{% if not forloop.last %}, {% endif %}
+              {% empty %}—{% endfor %}
+            </td>
+            <td>
+              {% if invoice.receipt %}
+                <a href="{% url 'supplier_invoice_receipt' invoice.id %}">Télécharger le justificatif</a>
+              {% else %}
+                —
+              {% endif %}
+            </td>
+            <td>
+              {{ invoice.get_status_display }}
+              {% if invoice.status == 'open' or invoice.status == 'late' %}
+                <form method="post">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="toggle_invoice_late" />
+                  <input type="hidden" name="invoice_id" value="{{ invoice.id }}" />
+                  {% if invoice.status == 'open' %}
+                    <button type="submit" class="secondary-btn">Marquer en retard</button>
+                  {% else %}
+                    <button type="submit" class="secondary-btn">Remettre comme ouverte</button>
+                  {% endif %}
+                </form>
+              {% endif %}
+            </td>
+            <td>
+              {% if invoice.status != 'paid' %}
+                <form method="post" class="supplier-payment-form">
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="pay_invoice" />
+                  <input type="hidden" name="invoice_id" value="{{ invoice.id }}" />
+                  <select name="payment_method" aria-label="Mode de règlement de {{ invoice.invoice_number }}">
+                    <option value="transfer">Virement</option>
+                    <option value="card">Carte</option>
+                    <option value="cheque">Chèque</option>
+                    <option value="cash" {% if not open_session %}disabled{% endif %}>Espèces</option>
+                  </select>
+                  <input type="text" name="payment_reference" placeholder="Référence" aria-label="Référence du règlement" />
+                  <button type="submit" class="primary-btn">Marquer payée</button>
+                </form>
+                {% if not open_session %}<small class="form-hint">Ouvrez une caisse pour régler en espèces.</small>{% endif %}
+              {% else %}
+                <span>{{ invoice.get_payment_method_display }} · {{ invoice.paid_date|date:'d/m/Y' }}</span>
+                {% if invoice.payment_reference %}<small class="form-hint">{{ invoice.payment_reference }}</small>{% endif %}
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8">Aucune facture.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if invoices.has_other_pages %}
+      <nav class="inline-actions" aria-label="Pagination des factures">
+        {% if invoices.has_previous %}
+          <a class="secondary-btn" href="?{% if invoice_filter_query %}{{ invoice_filter_query }}&amp;{% endif %}page={{ invoices.previous_page_number }}">Précédent</a>
+        {% endif %}
+        <span>Page {{ invoices.number }} sur {{ invoices.paginator.num_pages }}</span>
+        {% if invoices.has_next %}
+          <a class="secondary-btn" href="?{% if invoice_filter_query %}{{ invoice_filter_query }}&amp;{% endif %}page={{ invoices.next_page_number }}">Suivant</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </section>
+  <script>
+    (() => {
+      const lineList = document.getElementById('purchase-line-list');
+      const lineTemplate = document.getElementById('purchase-line-template');
+      const addButton = document.getElementById('add-purchase-line');
+      if (!lineList || !lineTemplate || !addButton) return;
+
+      addButton.addEventListener('click', () => {
+        lineList.appendChild(lineTemplate.content.cloneNode(true));
+      });
+      lineList.addEventListener('click', (event) => {
+        const button = event.target.closest('.remove-purchase-line');
+        if (!button) return;
+        if (lineList.children.length === 1) {
+          lineList.querySelector('select').value = '';
+          lineList.querySelectorAll('input').forEach((input) => { input.value = ''; });
+          return;
+        }
+        button.closest('.purchase-line').remove();
+      });
+    })();
+  </script>
+{% endblock %}

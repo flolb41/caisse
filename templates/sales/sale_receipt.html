@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket {{ sale.sale_number }}{% endblock %}
+
+{% block content %}
+  <div class="panel receipt-panel">
+    <div class="receipt-header">
+      <div>
+        <p class="eyebrow">Ticket de vente</p>
+        <h1>{{ sale.sale_number }}</h1>
+      </div>
+      <button type="button" onclick="window.print()" class="primary-btn">Imprimer</button>
+    </div>
+
+    <div class="receipt-meta">
+      <p><strong>Date :</strong> {{ sale.sale_date|date:"d/m/Y H:i" }}</p>
+      <p><strong>Caissier :</strong> {{ sale.cashier.get_full_name|default:sale.cashier.username }}</p>
+      <p><strong>Paiement :</strong> {{ sale.get_payment_method_display }}</p>
+      {% if sale.member %}
+        <p><strong>Adhérent :</strong> {{ sale.member.first_name }} {{ sale.member.last_name }}</p>
+      {% endif %}
+      {% if sale.visitor_visit %}
+        <p><strong>Visiteur :</strong> {{ sale.visitor_visit.visitor.first_name }} {{ sale.visitor_visit.visitor.last_name }}</p>
+        <p><strong>Visite du :</strong> {{ sale.visitor_visit.visit_date|date:"d/m/Y" }}</p>
+      {% endif %}
+      <p><strong>Statut :</strong> {{ sale.get_status_display }}</p>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Produit</th>
+          <th>Qté</th>
+          <th>PU</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in items %}
+          <tr>
+            <td>{{ item.product.name }}</td>
+            <td>{{ item.quantity }}</td>
+            <td>{{ item.unit_price|floatformat:2 }} €</td>
+            <td>{{ item.line_total|floatformat:2 }} €</td>
+          </tr>
+        {% empty %}
+          {% if not sale.entrance_fee and not sale.membership_fee %}
+            <tr><td colspan="4">Aucun article.</td></tr>
+          {% endif %}
+        {% endfor %}
+        {% if sale.entrance_fee %}
+          <tr>
+            <td>Droit de visite journalier</td>
+            <td>1</td>
+            <td>{{ sale.entrance_fee|floatformat:2 }} €</td>
+            <td>{{ sale.entrance_fee|floatformat:2 }} €</td>
+          </tr>
+        {% endif %}
+        {% if sale.membership_fee %}
+          <tr>
+            <td>Cotisation annuelle</td>
+            <td>1</td>
+            <td>{{ sale.membership_fee|floatformat:2 }} €</td>
+            <td>{{ sale.membership_fee|floatformat:2 }} €</td>
+          </tr>
+        {% endif %}
+      </tbody>
+    </table>
+
+    <div class="receipt-summary">
+      <div><span>Total :</span> <strong>{{ sale.total|floatformat:2 }} €</strong></div>
+      <div><span>Reçu :</span> <strong>{{ sale.amount_received|floatformat:2 }} €</strong></div>
+      <div><span>Monnaie :</span> <strong>{{ sale.change|floatformat:2 }} €</strong></div>
+    </div>
+  </div>
+{% endblock %}

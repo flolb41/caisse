@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Modifier la fiche adhérent{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Membres</p>
+      <h1>Modifier la fiche adhérent</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'member_list' %}">Retour aux adhérents</a>
+  </section>
+
+  <section class="panel product-form-panel">
+    <p><strong>{{ member.member_number }}</strong> · Cotisation annuelle : 10 €</p>
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-field">
+          {{ field.label }}
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </label>
+      {% endfor %}
+      <button type="submit" class="primary-btn">Enregistrer</button>
+    </form>
+  </section>
+{% endblock %}

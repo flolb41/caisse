@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+
+{% block title %}Adhérents et visiteurs{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Membres et accueil</p>
+      <h1>Adhérents & visiteurs</h1>
+    </div>
+  </section>
+
+  <section class="panel">
+    <form method="get" class="search-form">
+      <label for="customer-search">Rechercher un adhérent ou un visiteur</label>
+      <div class="inline-actions">
+        <input id="customer-search" type="search" name="q" value="{{ query }}" placeholder="Nom, prénom ou numéro d’adhérent" />
+        <button type="submit" class="primary-btn">Rechercher</button>
+        {% if query %}<a class="secondary-btn" href="{% url 'member_list' %}">Effacer</a>{% endif %}
+      </div>
+    </form>
+  </section>
+
+  <section class="dashboard-grid">
+    {% if can_manage_members %}
+    <div class="panel">
+      <h2>Créer une fiche adhérent</h2>
+      <p class="form-hint">La cotisation annuelle de {{ membership_fee|floatformat:2 }} € sera enregistrée lors de son premier achat après expiration.</p>
+      <form method="post" class="stacked-form">
+        {% csrf_token %}
+        {% for field in form %}
+          <label class="form-field">
+            {{ field.label }}
+            {{ field }}
+            {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+          </label>
+        {% endfor %}
+        <button type="submit" class="primary-btn">Créer l’adhérent</button>
+      </form>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <h2>Adhérents ({{ members.paginator.count }})</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Nom</th>
+              <th>N° adhérent</th>
+              <th>Téléphone</th>
+              <th>Cotisation valide jusqu’au</th>
+              <th>Ardoise</th>
+              <th>Statut</th>
+              <th>Règlement</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for member in members %}
+              <tr>
+                <td>{{ member.first_name }} {{ member.last_name }}</td>
+                <td>{{ member.member_number }}</td>
+                <td>{{ member.phone|default:"—" }}</td>
+                <td>{% if member.valid_until %}{{ member.valid_until|date:"d/m/Y" }}{% else %}À régler{% endif %}</td>
+                <td>{{ member.current_balance|floatformat:2 }} €</td>
+                <td>{% if member.active %}Actif{% else %}Inactif{% endif %}</td>
+                <td>
+                  {% if member.current_balance > 0 %}
+                    <form method="post" action="{% url 'member_payment' member.id %}" class="member-payment-form">
+                      {% csrf_token %}
+                      <input type="number" name="amount" min="0.01" max="{{ member.current_balance }}" step="0.01" value="{{ member.current_balance|floatformat:2 }}" aria-label="Montant du règlement pour {{ member }}" required />
+                      <select name="payment_method" aria-label="Mode de règlement">
+                        <option value="cash">Espèces</option>
+                        <option value="card">Carte</option>
+                      </select>
+                      <input type="text" name="notes" placeholder="Note (facultative)" aria-label="Note de règlement" />
+                      <button type="submit" class="primary-btn">Encaisser</button>
+                    </form>
+                  {% else %}
+                    <span class="form-hint">Aucun solde dû</span>
+                  {% endif %}
+                </td>
+                <td>{% if can_manage_members %}<a class="secondary-btn" href="{% url 'member_edit' member.id %}">Modifier</a>{% endif %}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="8">Aucun adhérent correspondant.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if members.has_other_pages %}
+        <div class="inline-actions pagination">
+          {% if members.has_previous %}
+            <a class="secondary-btn" href="?{{ members_page_query }}{% if members_page_query %}&{% endif %}members_page={{ members.previous_page_number }}">Précédent</a>
+          {% endif %}
+          <span>Page {{ members.number }} sur {{ members.paginator.num_pages }}</span>
+          {% if members.has_next %}
+            <a class="secondary-btn" href="?{{ members_page_query }}{% if members_page_query %}&{% endif %}members_page={{ members.next_page_number }}">Suivant</a>
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Derniers règlements d’ardoise</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Adhérent</th>
+            <th>Montant</th>
+            <th>Mode</th>
+            <th>Enregistré par</th>
+            <th>Session</th>
+            <th>Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for payment in recent_payments %}
+            <tr>
+              <td>{{ payment.member.first_name }} {{ payment.member.last_name }}</td>
+              <td>{{ payment.amount|floatformat:2 }} €</td>
+              <td>{{ payment.get_payment_method_display }}</td>
+              <td>{{ payment.performed_by.get_full_name|default:payment.performed_by.username }}</td>
+              <td>{% if payment.session %}{{ payment.session.opened_at|date:"d/m/Y H:i" }}{% else %}—{% endif %}</td>
+              <td>{{ payment.created_at|date:"d/m/Y H:i" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6">Aucun règlement d’ardoise enregistré.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Visiteurs non adhérents ({{ visitors.paginator.count }})</h2>
+    <p class="form-hint">Les visites sont identifiées par prénom et nom. Le droit d’entrée est facturé une seule fois par date.</p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Nom</th>
+            <th>Visites enregistrées</th>
+            <th>Dernière visite</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for visitor in visitors %}
+            <tr>
+              <td>{{ visitor.first_name }} {{ visitor.last_name }}</td>
+              <td>{{ visitor.visit_count }}</td>
+              <td>{{ visitor.latest_visit|date:"d/m/Y"|default:"—" }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">Aucun visiteur enregistré.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if visitors.has_other_pages %}
+      <div class="inline-actions pagination">
+        {% if visitors.has_previous %}
+          <a class="secondary-btn" href="?{{ visitors_page_query }}{% if visitors_page_query %}&{% endif %}visitors_page={{ visitors.previous_page_number }}">Précédent</a>
+        {% endif %}
+        <span>Page {{ visitors.number }} sur {{ visitors.paginator.num_pages }}</span>
+        {% if visitors.has_next %}
+          <a class="secondary-btn" href="?{{ visitors_page_query }}{% if visitors_page_query %}&{% endif %}visitors_page={{ visitors.next_page_number }}">Suivant</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>Dernières visites</h2>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Visiteur</th>
+            <th>Date</th>
+            <th>Droit d’entrée</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for visit in recent_visits %}
+            <tr>
+              <td>{{ visit.visitor.first_name }} {{ visit.visitor.last_name }}</td>
+              <td>{{ visit.visit_date|date:"d/m/Y" }}</td>
+              <td>{% if visit.entrance_sale and visit.entrance_sale.status == "validated" %}Payé{% else %}À percevoir{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3">Aucune visite enregistrée.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+
+{% block title %}{% if product %}Modifier le produit{% else %}Ajouter un produit{% endif %}{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>{% if product %}Modifier le produit{% else %}Ajouter un produit{% endif %}</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'product_list' %}">Retour au catalogue</a>
+  </section>
+
+  <section class="panel product-form-panel">
+    <form method="post" enctype="multipart/form-data" class="product-form">
+      {% csrf_token %}
+      {% if form.non_field_errors %}
+        <div class="message message-error">{{ form.non_field_errors }}</div>
+      {% endif %}
+
+      {% for field in form %}
+        <label class="form-field{% if field.name == 'description' %} form-field-wide{% endif %}">
+          {{ field.label }}
+          {{ field }}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </label>
+      {% endfor %}
+
+      {% if product and product.photo %}
+        <div class="current-product-photo">
+          <span>Photo actuelle</span>
+          <img class="product-thumbnail" src="{{ product.photo.url }}" alt="{{ product.name }}" />
+        </div>
+      {% endif %}
+      <div class="form-actions">
+        <button type="submit" class="primary-btn">Enregistrer le produit</button>
+        <a class="secondary-btn" href="{% url 'product_list' %}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}

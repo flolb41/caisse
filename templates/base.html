@@ -1,0 +1,49 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{% block title %}Café Kifon{% endblock %}</title>
+    <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-mark">B</div>
+          <div>
+            <strong>Café Kifon</strong>
+            <small>Gestion</small>
+          </div>
+        </div>
+
+        <nav class="nav">
+          {% for route_name, label in application_navigation %}
+            <a href="{% url route_name %}">{{ label }}</a>
+          {% endfor %}
+        </nav>
+
+        <div class="user-box">
+          {% if user.is_authenticated %}
+            <span>{{ user.get_full_name|default:user.username }}</span>
+            <a href="{% url 'logout' %}">Déconnexion</a>
+          {% else %}
+            <a href="{% url 'login' %}">Connexion</a>
+          {% endif %}
+        </div>
+      </aside>
+
+      <main class="content">
+        {% if messages %}
+          <div class="message-stack">
+            {% for message in messages %}
+              <div class="message message-{{ message.tags|default:'info' }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </body>
+</html>

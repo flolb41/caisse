@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Événements{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Associatif</p>
+      <h1>Événements</h1>
+    </div>
+  </section>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Nom</th>
+          <th>Début</th>
+          <th>Fin</th>
+          <th>Responsable</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for event in events %}
+          <tr>
+            <td>{{ event.name }}</td>
+            <td>{{ event.start_date|date:"d/m/Y H:i" }}</td>
+            <td>{{ event.end_date|date:"d/m/Y H:i" }}</td>
+            <td>{{ event.responsible }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="4">Aucun événement.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

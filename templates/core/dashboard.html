@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block title %}Tableau de bord{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Accueil</p>
+      <h1>Tableau de bord</h1>
+    </div>
+    <a class="primary-btn" href="{% url 'pos_home' %}">Ouvrir la caisse</a>
+  </section>
+
+  {% if can_view_finances %}
+    <section class="stats-grid">
+      <article class="stat-cardaccent">
+        <span>Chiffre d'affaires du jour</span>
+        <strong>{{ total_revenue|floatformat:2 }} €</strong>
+      </article>
+      <article class="stat-card">
+        <span>Nombre de ventes</span>
+        <strong>{{ sales_count }}</strong>
+      </article>
+      <article class="stat-card">
+        <span>Ventes cash</span>
+        <strong>{{ cash_total|floatformat:2 }} €</strong>
+      </article>
+      <article class="stat-card">
+        <span>Ventes carte</span>
+        <strong>{{ card_total|floatformat:2 }} €</strong>
+      </article>
+      <article class="stat-card">
+        <span>Factures fournisseurs impayées</span>
+        <strong>{{ unpaid_invoices_count }} · {{ unpaid_invoices_total|floatformat:2 }} €</strong>
+        <a href="{% url 'supplier_list' %}">Voir les factures</a>
+      </article>
+      <article class="stat-card">
+        <span>Factures en retard</span>
+        <strong>{{ late_invoices_count }}</strong>
+      </article>
+    </section>
+  {% endif %}
+
+  <section class="dashboard-grid">
+    <div class="panel">
+      <h2>Alertes de stock</h2>
+      <ul class="list">
+        {% for product in low_stock %}
+          <li>
+            <strong>{{ product.name }}</strong>
+            <span>{{ product.stock_quantity }} {{ product.unit }}</span>
+          </li>
+        {% empty %}
+          <li>Aucune alerte actuelle.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="panel">
+      <h2>Produits les plus vendus</h2>
+      <ul class="list">
+        {% for product in best_sellers %}
+          <li>
+            <strong>{{ product.name }}</strong>
+            <span>{{ product.total_quantity }} unités</span>
+          </li>
+        {% empty %}
+          <li>Aucune vente aujourd'hui.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    {% if can_view_finances %}
+    <div class="panel wide">
+      <h2>Dernières ventes</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Vente</th>
+            <th>Paiement</th>
+            <th>Montant</th>
+            <th>Heure</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for sale in recent_sales %}
+            <tr>
+              <td>{{ sale.sale_number }}</td>
+              <td>{{ sale.get_payment_method_display }}</td>
+              <td>{{ sale.total }} €</td>
+              <td>{{ sale.sale_date|time:'H:i' }}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4">Aucune vente enregistrée.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </section>
+{% endblock %}

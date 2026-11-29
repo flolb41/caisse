@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Produits{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>Produits</h1>
+    </div>
+    {% if can_manage_catalog %}
+      <div class="inline-actions">
+        <a class="secondary-btn" href="{% url 'category_list' %}">Gérer les catégories</a>
+        <a class="primary-btn" href="{% url 'product_add' %}">Ajouter un produit</a>
+      </div>
+    {% endif %}
+  </section>
+  <div class="panel">
+    <form method="get" class="inline-fields">
+      <label>
+        Recherche
+        <input type="search" name="q" value="{{ query }}" placeholder="Nom, code-barres ou contenance" />
+      </label>
+      <label>
+        Catégorie
+        <select name="category">
+          <option value="">Toutes les catégories</option>
+          {% for category in categories %}
+            <option value="{{ category.id }}" {% if category_id == category.id|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        Statut
+        <select name="active">
+          <option value="">Tous</option>
+          <option value="active" {% if active_filter == 'active' %}selected{% endif %}>Actifs</option>
+          <option value="inactive" {% if active_filter == 'inactive' %}selected{% endif %}>Inactifs</option>
+        </select>
+      </label>
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn">Filtrer</button>
+        <a class="secondary-btn" href="{% url 'product_list' %}">Effacer</a>
+      </div>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Photo</th>
+          <th>Nom</th>
+          <th>Format / contenance</th>
+          <th>Catégorie</th>
+          <th>Prix</th>
+          <th>Stock</th>
+          <th>Statut</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+          <tr>
+            <td>
+              {% if product.photo %}
+                <img class="product-thumbnail" src="{{ product.photo.url }}" alt="{{ product.name }}" />
+              {% else %}
+                <span class="product-thumbnail-placeholder">—</span>
+              {% endif %}
+            </td>
+            <td>{{ product.name }}</td>
+            <td>{{ product.size_or_content|default:"—" }}</td>
+            <td>{{ product.category.name }}</td>
+            <td>{{ product.selling_price }} €</td>
+            <td>{{ product.stock_quantity }} {{ product.unit }}</td>
+            <td>{% if product.active %}Actif{% else %}Inactif{% endif %}</td>
+            <td>{% if can_manage_catalog %}<a class="secondary-btn" href="{% url 'product_edit' product.id %}">Modifier</a>{% endif %}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8">Aucun produit.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if page_obj.has_other_pages %}
+      <nav class="inline-actions" aria-label="Pagination des produits">
+        {% if page_obj.has_previous %}
+          <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}">Précédent</a>
+        {% endif %}
+        <span>Page {{ page_obj.number }} sur {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+          <a class="secondary-btn" href="?{% if filter_query %}{{ filter_query }}&amp;{% endif %}page={{ page_obj.next_page_number }}">Suivant</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </div>
+{% endblock %}

@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+def djangoProject = rootProject.projectDir.parentFile
+def djangoAssetDirectory = layout.buildDirectory.dir('generated/djangoAssets')
+def djangoArchive = djangoAssetDirectory.map { it.file('django-runtime.zip') }
+
+tasks.register('packageDjangoRuntime', Zip) {
+    archiveFileName = 'django-runtime.zip'
+    destinationDirectory = djangoAssetDirectory
+    from(djangoProject) {
+        include 'manage.py'
+        include 'bar_associatif/**'
+        include 'accounts/**'
+        include 'accounting/**'
+        include 'core/**'
+        include 'events/**'
+        include 'inventory/**'
+        include 'members/**'
+        include 'products/**'
+        include 'register/**'
+        include 'reporting/**'
+        include 'sales/**'
+        include 'suppliers/**'
+        include 'templates/**'
+        include 'static/**'
+        exclude '**/__pycache__/**'
+        exclude '**/*.pyc'
+        exclude '**/tests.py'
+        exclude '**/tests/**'
+        exclude '**/*.sqlite3'
+        exclude '**/*.db'
+        exclude '**/media/**'
+        exclude '**/private_media/**'
+        exclude '**/.env*'
+    }
+}
+
+android {
+    namespace 'org.cafekifon.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'org.cafekifon.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '1.0.1'
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+        }
+    }
+
+    sourceSets {
+        main.assets.srcDir(djangoAssetDirectory)
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.11'
+        pip {
+            install 'Django==5.2.19'
+            install 'Pillow==11.0.0'
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('packageDjangoRuntime')
+}

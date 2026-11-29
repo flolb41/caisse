@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}Ventes{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Transactions</p>
+      <h1>Ventes</h1>
+    </div>
+  </section>
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th>Vente</th>
+          <th>Caissier</th>
+          <th>Paiement</th>
+          <th>Montant</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sale in sales %}
+          <tr>
+            <td>{{ sale.sale_number }}</td>
+            <td>{{ sale.cashier.username }}</td>
+            <td>{{ sale.get_payment_method_display }}</td>
+            <td>{{ sale.total }} €</td>
+            <td>{{ sale.sale_date|date:"d/m/Y H:i" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">Aucune vente.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

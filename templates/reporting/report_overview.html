@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+
+{% block title %}Rapports{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Suivi</p>
+      <h1>Rapports</h1>
+    </div>
+  </section>
+
+  <section class="report-grid">
+    <article class="stat-cardaccent">
+      <span>Ventes du jour</span>
+      <strong>{{ sales_count }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Espèces</span>
+      <strong>{{ cash_total|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Carte</span>
+      <strong>{{ card_total|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Ardoise</span>
+      <strong>{{ debt_total|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Ticket moyen</span>
+      <strong>{{ average_ticket|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Achats enregistrés</span>
+      <strong>{{ purchases_count }} · {{ purchases_total|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Achats payés en espèces</span>
+      <strong>{{ cash_supplier_payments|floatformat:2 }} €</strong>
+    </article>
+    <article class="stat-card">
+      <span>Sessions ouvertes</span>
+      <strong>{{ open_sessions }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Sessions clôturées</span>
+      <strong>{{ closed_sessions }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Écart total</span>
+      <strong>{{ session_differences|floatformat:2 }} €</strong>
+    </article>
+  </section>
+
+  <section class="dashboard-grid">
+    <div class="panel wide">
+      <h2>Dernières sessions de caisse</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Session</th>
+            <th>Ouverte par</th>
+            <th>Clôturée par</th>
+            <th>Fond initial</th>
+            <th>Théorique</th>
+            <th>Réel</th>
+            <th>Écart</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for session in recent_sessions %}
+            <tr>
+              <td>{{ session.opened_at|date:"d/m/Y H:i" }}</td>
+              <td>{{ session.opened_by.get_full_name|default:session.opened_by.username }}</td>
+              <td>{{ session.closed_by.get_full_name|default:session.closed_by.username|default:'—' }}</td>
+              <td>{{ session.opened_cash|floatformat:2 }} €</td>
+              <td>{{ session.expected_total|floatformat:2 }} €</td>
+              <td>{{ session.actual_total|floatformat:2 }} €</td>
+              <td>{{ session.difference|floatformat:2 }} €</td>
+              <td>{{ session.get_status_display }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="8">Aucune session enregistrée.</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}

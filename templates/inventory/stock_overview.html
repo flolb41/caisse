@@ -1,0 +1,205 @@
+{% extends 'base.html' %}
+
+{% block title %}Stock{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Inventaire</p>
+      <h1>Suivi des stocks</h1>
+    </div>
+  </section>
+
+  <section class="stats-grid">
+    <article class="stat-card">
+      <span>Produits</span>
+      <strong>{{ inventory_count }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Alertes</span>
+      <strong>{{ low_stock_count }}</strong>
+    </article>
+    <article class="stat-card">
+      <span>Valeur stock</span>
+      <strong>{{ inventory_value|floatformat:2 }} €</strong>
+    </article>
+  </section>
+
+  <section class="dashboard-grid">
+    {% if can_manage_stock %}
+      <div class="panel">
+        <h2>Ajustement de stock</h2>
+        <form method="post" class="stacked-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="adjustment" />
+          <label>
+            Produit
+            <select name="product_id" required>
+              {% for product in products %}
+                <option value="{{ product.id }}">{{ product.name }}</option>
+              {% empty %}
+                <option value="">Aucun produit</option>
+              {% endfor %}
+            </select>
+          </label>
+
+          <div class="inline-fields">
+            <label>
+              Type
+              <select name="direction">
+                <option value="in">Entrée</option>
+                <option value="out">Sortie</option>
+              </select>
+            </label>
+            <label>
+              Quantité
+              <input type="number" name="quantity" min="0.001" step="0.001" value="1" required />
+            </label>
+          </div>
+
+          <label>
+            Note
+            <input type="text" name="notes" placeholder="Ex. Livraison, inventaire, casse" />
+          </label>
+
+          <button type="submit" class="primary-btn">Valider</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Inventaire physique</h2>
+        <p class="form-hint">Saisissez la quantité réellement constatée. L’écart sera ajouté à l’historique des mouvements.</p>
+        <form method="post" class="stacked-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="stocktake" />
+          <label>
+            Produit
+            <select name="product_id" required>
+              {% for product in products %}
+                <option value="{{ product.id }}">{{ product.name }}</option>
+              {% empty %}
+                <option value="">Aucun produit</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            Quantité constatée
+            <input type="number" name="quantity" min="0" step="0.001" required />
+          </label>
+          <label>
+            Note
+            <input type="text" name="notes" placeholder="Ex. Comptage du 5 novembre" />
+          </label>
+          <button type="submit" class="primary-btn">Enregistrer l’inventaire</button>
+        </form>
+      </div>
+    {% endif %}
+    <div class="panel wide">
+      <h2>Alertes de stock</h2>
+      {% if low_stock %}
+        <ul class="list">
+          {% for product in low_stock %}
+            <li>
+              <strong>{{ product.name }}</strong>
+              <span>{{ product.stock_quantity }} {{ product.unit }} (seuil {{ product.alert_threshold }})</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p>Aucune alerte actuelle.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>État des produits</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Produit</th>
+          <th>Catégorie</th>
+          <th>Stock</th>
+          <th>Seuil</th>
+          <th>Statut</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for product in products %}
+          <tr>
+            <td>{{ product.name }}</td>
+            <td>{{ product.category.name }}</td>
+            <td>{{ product.stock_quantity }} {{ product.unit }}</td>
+            <td>{{ product.alert_threshold }}</td>
+            <td>
+              {% if product.stock_quantity <= product.alert_threshold %}
+                <span class="status-warning">À surveiller</span>
+              {% else %}
+                <span class="status-ok">OK</span>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">Aucun produit disponible.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Mouvements récents</h2>
+    <form method="get" class="inline-fields">
+      <label>
+        Recherche
+        <input type="search" name="q" value="{{ movement_query }}" placeholder="Produit, référence ou note" />
+      </label>
+      <label>
+        Type de mouvement
+        <select name="movement_type">
+          <option value="">Tous les types</option>
+          {% for value, label in movement_type_choices %}
+            <option value="{{ value }}" {% if movement_type == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="inline-actions">
+        <button type="submit" class="primary-btn">Rechercher</button>
+        <a class="secondary-btn" href="{% url 'stock_overview' %}">Effacer</a>
+      </div>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Produit</th>
+          <th>Quantité</th>
+          <th>Type</th>
+          <th>Utilisateur</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for movement in movements %}
+          <tr>
+            <td>{{ movement.occurred_at|date:'d/m/Y H:i' }}</td>
+            <td>{{ movement.product.name }}</td>
+            <td>{{ movement.quantity }}</td>
+            <td>{{ movement.get_movement_type_display }}</td>
+            <td>{{ movement.user.get_full_name|default:movement.user.username }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5">Aucun mouvement récent.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if movement_page.has_other_pages %}
+      <nav class="inline-actions pagination" aria-label="Pagination des mouvements de stock">
+        {% if movement_page.has_previous %}
+          <a class="secondary-btn" href="?{% if movement_page_query %}{{ movement_page_query }}&amp;{% endif %}page={{ movement_page.previous_page_number }}">Précédent</a>
+        {% endif %}
+        <span>Page {{ movement_page.number }} sur {{ movement_page.paginator.num_pages }}</span>
+        {% if movement_page.has_next %}
+          <a class="secondary-btn" href="?{% if movement_page_query %}{{ movement_page_query }}&amp;{% endif %}page={{ movement_page.next_page_number }}">Suivant</a>
+        {% endif %}
+      </nav>
+    {% endif %}
+  </section>
+{% endblock %}

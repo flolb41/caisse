@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+
+{% block title %}Configuration initiale - Café Kifon{% endblock %}
+
+{% block content %}
+  <div class="login-panel">
+    <h1>Première configuration</h1>
+    <p>Créez le compte administrateur local de cette tablette. Choisissez un mot de passe robuste et conservez-le.</p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="setup_token" value="{{ setup_token }}" />
+      {{ form.as_p }}
+      <button type="submit" class="primary-btn">Créer le compte administrateur</button>
+    </form>
+  </div>
+{% endblock %}

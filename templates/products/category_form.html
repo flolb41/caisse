@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+
+{% block title %}Modifier une catégorie{% endblock %}
+
+{% block content %}
+  <section class="topbar">
+    <div>
+      <p class="eyebrow">Catalogue</p>
+      <h1>Modifier {{ category.name }}</h1>
+    </div>
+    <a class="secondary-btn" href="{% url 'category_list' %}">Retour aux catégories</a>
+  </section>
+
+  <section class="panel product-form-panel">
+    <form method="post" class="stacked-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <label class="form-field">
+          {{ field.label }}
+          {{ field }}
+          {% for error in field.errors %}<span class="field-error">{{ error }}</span>{% endfor %}
+        </label>
+      {% endfor %}
+      <div class="form-actions">
+        <button type="submit" class="primary-btn">Enregistrer la catégorie</button>
+        <a class="secondary-btn" href="{% url 'category_list' %}">Annuler</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}
