@@ -26,9 +26,8 @@ except ImportError:
     REPORTLAB_AVAILABLE = False
 
 
-@role_required(FINANCE_ROLES)
-def report_overview(request):
-    today = timezone.localdate()
+def _report_data(today):
+    """Calcule les données communes du rapport de caisse pour une date donnée."""
     sales = Sale.objects.filter(
         sale_date__date=today,
         status=Sale.STATUS_VALIDATED,
@@ -37,6 +36,7 @@ def report_overview(request):
     cash_total = sales.filter(payment_method=Sale.PAYMENT_CASH).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
     card_total = sales.filter(payment_method=Sale.PAYMENT_CARD).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
     debt_total = sales.filter(payment_method=Sale.PAYMENT_DEBT).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
+    gift_card_total = sales.filter(payment_method=Sale.PAYMENT_GIFT_CARD).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
     sales_count = sales.count()
     average_ticket = sales.aggregate(avg=Avg('total'))['avg'] or Decimal('0.00')
 
@@ -51,25 +51,50 @@ def report_overview(request):
     open_sessions = CashSession.objects.filter(status=CashSession.STATUS_OPEN).count()
     closed_sessions = CashSession.objects.filter(status=CashSession.STATUS_CLOSED).count()
     session_differences = CashSession.objects.filter(status=CashSession.STATUS_CLOSED).aggregate(total=Sum('difference'))['total'] or Decimal('0.00')
-
     recent_sessions = CashSession.objects.select_related('opened_by', 'closed_by').order_by('-opened_at')[:10]
+
+    total_encaissé = cash_total + card_total + debt_total + gift_card_total
+
+    return {
+        'sales': sales,
+        'cash_total': cash_total,
+        'card_total': card_total,
+        'debt_total': debt_total,
+        'gift_card_total': gift_card_total,
+        'total_encaissé': total_encaissé,
+        'sales_count': sales_count,
+        'average_ticket': average_ticket,
+        'purchases_count': purchases_today.count(),
+        'purchases_total': purchases_total,
+        'cash_supplier_payments': cash_supplier_payments,
+        'open_sessions': open_sessions,
+        'closed_sessions': closed_sessions,
+        'session_differences': session_differences,
+        'recent_sessions': recent_sessions,
+    }
+
+
+@role_required(FINANCE_ROLES)
+def report_overview(request):
+    today = timezone.localdate()
+    data = _report_data(today)
 
     return render(
         request,
         'reporting/report_overview.html',
         {
-            'sales_count': sales_count,
-            'cash_total': cash_total,
-            'card_total': card_total,
-            'debt_total': debt_total,
-            'average_ticket': average_ticket,
-            'purchases_count': purchases_today.count(),
-            'purchases_total': purchases_total,
-            'cash_supplier_payments': cash_supplier_payments,
-            'open_sessions': open_sessions,
-            'closed_sessions': closed_sessions,
-            'session_differences': session_differences,
-            'recent_sessions': recent_sessions,
+            'sales_count': data['sales_count'],
+            'cash_total': data['cash_total'],
+            'card_total': data['card_total'],
+            'debt_total': data['debt_total'],
+            'average_ticket': data['average_ticket'],
+            'purchases_count': data['purchases_count'],
+            'purchases_total': data['purchases_total'],
+            'cash_supplier_payments': data['cash_supplier_payments'],
+            'open_sessions': data['open_sessions'],
+            'closed_sessions': data['closed_sessions'],
+            'session_differences': data['session_differences'],
+            'recent_sessions': data['recent_sessions'],
         },
     )
 
@@ -85,34 +110,10 @@ def report_pdf(request):
         )
 
     today = timezone.localdate()
-    sales = Sale.objects.filter(
-        sale_date__date=today,
-        status=Sale.STATUS_VALIDATED,
-    )
-
-    cash_total = sales.filter(payment_method=Sale.PAYMENT_CASH).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
-    card_total = sales.filter(payment_method=Sale.PAYMENT_CARD).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
-    debt_total = sales.filter(payment_method=Sale.PAYMENT_DEBT).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
-    gift_card_total = sales.filter(payment_method=Sale.PAYMENT_GIFT_CARD).aggregate(total=Sum('total'))['total'] or Decimal('0.00')
-    sales_count = sales.count()
-    average_ticket = sales.aggregate(avg=Avg('total'))['avg'] or Decimal('0.00')
-
-    purchases_today = PurchaseInvoice.objects.filter(issue_date=today)
-    purchases_total = purchases_today.aggregate(total=Sum('total'))['total'] or Decimal('0.00')
-
-    open_sessions = CashSession.objects.filter(status=CashSession.STATUS_OPEN).count()
-    closed_sessions = CashSession.objects.filter(status=CashSession.STATUS_CLOSED).count()
-    session_differences = CashSession.objects.filter(status=CashSession.STATUS_CLOSED).aggregate(total=Sum('difference'))['total'] or Decimal('0.00')
-    recent_sessions = CashSession.objects.select_related('opened_by', 'closed_by').order_by('-opened_at')[:10]
+    data = _report_data(today)
 
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="rapport-caisse-{today.isoformat()}.pdf"'
-
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import cm
-    from reportlab.platypus import Paragraph, Spacer, Table, TableStyle
 
     styles = getSampleStyleSheet()
     title_style = ParagraphStyle(
@@ -149,6 +150,18 @@ def report_pdf(request):
         parent=cell_style,
         fontName='Helvetica-Bold',
     )
+    header_cell_style = ParagraphStyle(
+        'HeaderCell',
+        parent=cell_bold,
+        textColor=colors.white,
+    )
+    footer_style = ParagraphStyle(
+        'Footer',
+        parent=styles['Normal'],
+        fontSize=8,
+        textColor=colors.grey,
+        alignment=1,
+    )
 
     doc_elements = []
     doc_elements.append(Paragraph('Café Kifon', title_style))
@@ -159,17 +172,17 @@ def report_pdf(request):
     # --- Sommaire ---
     doc_elements.append(Paragraph('Sommaire de la journée', h2_style))
     summary_data = [
-        [Paragraph('Ventes', cell_bold), Paragraph(str(sales_count), cell_style)],
-        [Paragraph('Total encaissé', cell_bold), Paragraph(f'{(cash_total + card_total + debt_total + gift_card_total):.2f} €', cell_style)],
-        [Paragraph('Espèces', cell_bold), Paragraph(f'{cash_total:.2f} €', cell_style)],
-        [Paragraph('Carte bancaire', cell_bold), Paragraph(f'{card_total:.2f} €', cell_style)],
-        [Paragraph('Ardoise', cell_bold), Paragraph(f'{debt_total:.2f} €', cell_style)],
-        [Paragraph('Carte cadeau', cell_bold), Paragraph(f'{gift_card_total:.2f} €', cell_style)],
-        [Paragraph('Ticket moyen', cell_bold), Paragraph(f'{average_ticket:.2f} €', cell_style)],
-        [Paragraph('Achats fournisseurs', cell_bold), Paragraph(f'{purchases_total:.2f} €', cell_style)],
-        [Paragraph('Sessions ouvertes', cell_bold), Paragraph(str(open_sessions), cell_style)],
-        [Paragraph('Sessions clôturées', cell_bold), Paragraph(str(closed_sessions), cell_style)],
-        [Paragraph('Écart total', cell_bold), Paragraph(f'{session_differences:.2f} €', cell_style)],
+        [Paragraph('Ventes', cell_bold), Paragraph(str(data['sales_count']), cell_style)],
+        [Paragraph('Total encaissé', cell_bold), Paragraph(f'{data["total_encaissé"]:.2f} €', cell_style)],
+        [Paragraph('Espèces', cell_bold), Paragraph(f'{data["cash_total"]:.2f} €', cell_style)],
+        [Paragraph('Carte bancaire', cell_bold), Paragraph(f'{data["card_total"]:.2f} €', cell_style)],
+        [Paragraph('Ardoise', cell_bold), Paragraph(f'{data["debt_total"]:.2f} €', cell_style)],
+        [Paragraph('Carte cadeau', cell_bold), Paragraph(f'{data["gift_card_total"]:.2f} €', cell_style)],
+        [Paragraph('Ticket moyen', cell_bold), Paragraph(f'{data["average_ticket"]:.2f} €', cell_style)],
+        [Paragraph('Achats fournisseurs', cell_bold), Paragraph(f'{data["purchases_total"]:.2f} €', cell_style)],
+        [Paragraph('Sessions ouvertes', cell_bold), Paragraph(str(data['open_sessions']), cell_style)],
+        [Paragraph('Sessions clôturées', cell_bold), Paragraph(str(data['closed_sessions']), cell_style)],
+        [Paragraph('Écart total', cell_bold), Paragraph(f'{data["session_differences"]:.2f} €', cell_style)],
     ]
     summary_table = Table(summary_data, colWidths=[6 * cm, 4 * cm])
     summary_table.setStyle(TableStyle([
@@ -188,16 +201,16 @@ def report_pdf(request):
     doc_elements.append(Paragraph('Dernières sessions de caisse', h2_style))
     session_data = [
         [
-            Paragraph('Ouverte le', cell_bold),
-            Paragraph('Ouverte par', cell_bold),
-            Paragraph('Statut', cell_bold),
-            Paragraph('Fond initial', cell_bold),
-            Paragraph('Théorique', cell_bold),
-            Paragraph('Réel', cell_bold),
-            Paragraph('Écart', cell_bold),
+            Paragraph('Ouverte le', header_cell_style),
+            Paragraph('Ouverte par', header_cell_style),
+            Paragraph('Statut', header_cell_style),
+            Paragraph('Fond initial', header_cell_style),
+            Paragraph('Théorique', header_cell_style),
+            Paragraph('Réel', header_cell_style),
+            Paragraph('Écart', header_cell_style),
         ]
     ]
-    for session in recent_sessions:
+    for session in data['recent_sessions']:
         closed_by = (session.closed_by.get_full_name() or session.closed_by.username) if session.closed_by else '—'
         session_data.append([
             Paragraph(session.opened_at.strftime('%d/%m/%Y %H:%M'), cell_style),
@@ -212,7 +225,6 @@ def report_pdf(request):
     session_table.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 0.5, colors.grey),
         ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1a3a5c')),
-        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
         ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
         ('LEFTPADDING', (0, 0), (-1, -1), 5),
         ('RIGHTPADDING', (0, 0), (-1, -1), 5),
@@ -220,21 +232,15 @@ def report_pdf(request):
         ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
         ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f4f6f9')]),
     ]))
-    # Header row text color white
-    for i in range(len(session_data[0])):
-        session_data[0][i] = Paragraph(session_data[0][i].text, ParagraphStyle(
-            'HeaderCell', parent=cell_bold, textColor=colors.white
-        ))
     doc_elements.append(session_table)
     doc_elements.append(Spacer(1, 20))
 
     # --- Pied de page ---
     doc_elements.append(Paragraph(
         f'Généré le {timezone.now().strftime("%d/%m/%Y %H:%M")} — Bar Associatif',
-        ParagraphStyle('Footer', parent=styles['Normal'], fontSize=8, textColor=colors.grey, alignment=1),
+        footer_style,
     ))
 
-    from reportlab.platypus import SimpleDocTemplate
     doc = SimpleDocTemplate(
         response,
         pagesize=A4,
